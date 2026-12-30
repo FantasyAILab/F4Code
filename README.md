@@ -142,7 +142,7 @@ in [docs/user/network-calls.md](./docs/user/network-calls.md).
 
 ## Install
 
-The latest macOS Apple silicon desktop build is available on the [GitHub Releases page](https://github.com/melonlee/f4code/releases/latest).
+The latest macOS Apple silicon desktop build is available on the [GitHub Releases page](https://github.com/FantasyAILab/f4code/releases/latest).
 Choose the `.dmg` asset marked `arm64` for an Apple silicon Mac. F4Code is not published to a
 package registry or an app store yet, so other platforms should run it from source:
 

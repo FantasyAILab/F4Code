@@ -127,7 +127,7 @@ agent —— Codex、Claude Code、Cursor、Grok、OpenCode、Antigravity、Kiro
 
 ## 安装
 
-最新的 macOS Apple 芯片桌面版本发布在 [GitHub Releases](https://github.com/melonlee/f4code/releases/latest)。
+最新的 macOS Apple 芯片桌面版本发布在 [GitHub Releases](https://github.com/FantasyAILab/f4code/releases/latest)。
 Apple 芯片 Mac 请选择文件名带有 `arm64` 的 `.dmg`。F4Code 目前还没有发布到包管理器或应用商店，
 其他平台请从源码运行：
 
