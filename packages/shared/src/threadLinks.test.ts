@@ -220,7 +220,7 @@ describe("hosted thread links", () => {
     expect(link).toBe("https://app.f4code.dev/threads/env%2E1/thread%3Adelegated%2Fmcp%253A1%2E");
     expect(parseThreadLinkHref(link)).toEqual(thread);
     expect(hostedThreadLink(thread, "https://preview.f4code.dev/")).toMatch(
-      /^https:\/\/preview\.f4\.codes\/threads\//,
+      /^https:\/\/preview\.f4code\.dev\/threads\//,
     );
   });
 
@@ -228,7 +228,9 @@ describe("hosted thread links", () => {
     expect(parseThreadLinkHref("https://app.f4code.dev/threads/env-1/thread-1")).toEqual(
       ref("env-1", "thread-1"),
     );
-    expect(parseThreadLinkHref("https://app.f4code.dev/threads/env-1/thread-1?prompt=go")).toBeNull();
+    expect(
+      parseThreadLinkHref("https://app.f4code.dev/threads/env-1/thread-1?prompt=go"),
+    ).toBeNull();
     expect(parseThreadLinkHref("https://app.f4code.dev/threads/env-1/thread-1/extra")).toBeNull();
     expect(parseThreadLinkHref("https://app.f4code.dev/threads/env-1")).toBeNull();
     expect(parseThreadLinkHref("https://app.f4code.dev/env-1/thread-1")).toBeNull();

@@ -1,12 +1,7 @@
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@f4code/client-runtime/errors";
 import { m } from "~/i18n/messages";
-import type {
-  KeybindingCommand,
-  ProjectId,
-  ProjectScript,
-  EnvironmentId,
-} from "@f4code/contracts";
+import type { KeybindingCommand, ProjectId, ProjectScript, EnvironmentId } from "@f4code/contracts";
 import { AuthSettingsWriteScope, EnvironmentAuthorizationError } from "@f4code/contracts";
 import type { UnifiedSettings } from "@f4code/contracts/settings";
 import {

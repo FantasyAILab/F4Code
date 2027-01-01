@@ -488,6 +488,7 @@ export function ThreadRelationshipsPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly showLineage: boolean;
+  readonly showSubagents?: boolean;
   readonly showSideChats: boolean;
 }) {
   const gt = useGT();
@@ -659,7 +660,6 @@ export function ThreadRelationshipsPanel(props: {
     rows: ReadonlyArray<LineageRow>;
     expanded: boolean;
   }> = [
-    { id: "related", label: null, rows: related, expanded: true },
     { id: "active", label: null, rows: [...active, ...remoteActive], expanded: true },
     {
       id: "previous",
@@ -676,21 +676,16 @@ export function ThreadRelationshipsPanel(props: {
   // A linked environment's agent may have delegated this thread from there.
   const delegatedFrom = currentThread?.delegatedFrom;
 
+  const subagentsVisible =
+    (props.showSubagents ?? props.showLineage) &&
+    (runningCount > 0 || groups.some((group) => group.rows.length > 0));
   const lineageVisible =
     props.showLineage &&
-    (related.length > 0 ||
-      active.length > 0 ||
-      previous.length > 0 ||
-      runningCount > 0 ||
-      remoteActive.length > 0 ||
-      remotePrevious.length > 0 ||
-      delegatedFrom !== undefined ||
-      // Disconnect lives in this heading, so a thread with only side chats still shows it.
-      (canDetach && sideChats.length > 0));
+    (related.length > 0 || delegatedFrom !== undefined || (canDetach && sideChats.length > 0));
   const sideChatsVisible = props.showSideChats && sideChats.length > 0;
   const runningSideChats = sideChats.filter(({ edge }) => edge.status === "running").length;
 
-  if (!lineageVisible && !sideChatsVisible) {
+  if (!lineageVisible && !sideChatsVisible && !subagentsVisible) {
     return null;
   }
 
@@ -1057,61 +1052,42 @@ export function ThreadRelationshipsPanel(props: {
     );
   };
 
+  const sessionActions = canDetach ? (
+    <Menu>
+      <MenuTrigger
+        render={
+          <ThreadDetailsControl
+            size="icon-xs"
+            variant="ghost"
+            part="icon"
+            aria-label={gt("More thread actions")}
+            disabled={busyAction !== null}
+          />
+        }
+      >
+        <MoreHorizontalIcon className="size-3.5" />
+      </MenuTrigger>
+      <MenuPopup align="end" className="min-w-60 max-w-(--available-width)">
+        <MenuItem onClick={() => void detach()}>
+          <UnplugIcon className="size-3.5" />
+          <T>Disconnect agent session</T>
+        </MenuItem>
+      </MenuPopup>
+    </Menu>
+  ) : null;
   return (
     <>
-      {lineageVisible ? (
+      {subagentsVisible ? (
         <ThreadDetailsSection
-          headingId="thread-details-lineage-heading"
+          headingId="thread-details-subagents-heading"
           title={
             runningCount > 0
-              ? gt("Lineage · {runningCount} running", { runningCount })
-              : gt("Lineage", { $context: "thread details section: parent and child agents" })
+              ? gt("Subagents · {runningCount} running", { runningCount })
+              : gt("Subagents")
           }
-          // A lone "Previous agents" row names itself; the heading returns for status or actions.
-          showHeading={
-            runningCount > 0 ||
-            canDetach ||
-            related.length > 0 ||
-            active.length > 0 ||
-            remoteActive.length > 0 ||
-            delegatedFrom !== undefined
-          }
-          data-thread-relationships-panel
-          actions={
-            canDetach ? (
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <ThreadDetailsControl
-                      size="icon-xs"
-                      variant="ghost"
-                      part="icon"
-                      aria-label={gt("More thread actions")}
-                      disabled={busyAction !== null}
-                    />
-                  }
-                >
-                  <MoreHorizontalIcon className="size-3.5" />
-                </MenuTrigger>
-                <MenuPopup align="end" className="min-w-60 max-w-(--available-width)">
-                  <MenuItem onClick={() => void detach()}>
-                    <UnplugIcon className="size-3.5" />
-                    <T>Disconnect agent session</T>
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            ) : null
-          }
+          data-thread-subagents-panel
+          actions={lineageVisible ? null : sessionActions}
         >
-          {delegatedFrom === undefined ? null : (
-            <ThreadLineageRowList hiddenCount={0} onShowMore={() => {}}>
-              <DelegatedFromRow
-                delegatedFrom={delegatedFrom}
-                fallbackLabel={currentThread?.linkOrigin?.label}
-                anyInstanceBadge={hasInstanceBadge(providerEntries)}
-              />
-            </ThreadLineageRowList>
-          )}
           {groups.map((group) => (
             <ThreadLineageGroup key={`${scopedThreadKey(ref)}:${group.id}`} {...group}>
               {(visibleRows) =>
@@ -1134,6 +1110,27 @@ export function ThreadRelationshipsPanel(props: {
               }
             </ThreadLineageGroup>
           ))}
+        </ThreadDetailsSection>
+      ) : null}
+      {lineageVisible ? (
+        <ThreadDetailsSection
+          headingId="thread-details-lineage-heading"
+          title={gt("Lineage", { $context: "thread details section: parent and child agents" })}
+          data-thread-relationships-panel
+          actions={sessionActions}
+        >
+          {delegatedFrom === undefined ? null : (
+            <ThreadLineageRowList hiddenCount={0} onShowMore={() => {}}>
+              <DelegatedFromRow
+                delegatedFrom={delegatedFrom}
+                fallbackLabel={currentThread?.linkOrigin?.label}
+                anyInstanceBadge={hasInstanceBadge(providerEntries)}
+              />
+            </ThreadLineageRowList>
+          )}
+          <ThreadLineageGroup key={scopedThreadKey(ref)} label={null} rows={related} expanded>
+            {(rows) => rows.map((row) => renderRelationshipRow(row))}
+          </ThreadLineageGroup>
         </ThreadDetailsSection>
       ) : null}
       {sideChatsVisible ? (

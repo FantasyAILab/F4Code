@@ -212,6 +212,10 @@ the current prompt and its attachments for later. Wait for uploads to finish fir
 With an empty composer, the same shortcut restores a single stash or opens the
 stash menu when there are several.
 
+The stash holds up to 20 prompts, and images take up most of its browser
+storage. When it is full, stashing leaves the composer as it is. Restore or
+delete a stash to make room. Stashes are never discarded automatically.
+
 Stashes containing uploaded files must be restored in their original environment.
 Those files are retained for 24 hours. After an upload expires, restore the prompt
 and use **Attach again** or remove the missing file before sending.
@@ -296,6 +300,12 @@ you had typed in the composer before starting the edit is restored afterwards. I
 message starts or is removed while you are editing, the edit ends: changed content moves into the
 composer when it is empty, and is discarded otherwise.
 
+## Fork a conversation
+
+Send `/fork` by itself or select it in the slash menu to open a new thread from the last completed
+agent reply. The original thread stays in place. To branch from an earlier reply, use **Fork from
+this response** on that reply.
+
 ## Commands and skills
 
 Type `/` for commands or `$` to add a skill from the selected environment and
@@ -354,6 +364,10 @@ after a chip, move it by cutting and pasting, and delete it like a character. Ho
 its brief details. Select a terminal excerpt to open its captured output, or select a review
 comment, picked element, or preview annotation to open its full details. Chips read as "Terminal
 excerpt, Terminal 1 lines 3-4" and similar to screen readers.
+
+On web and desktop, select text in the file viewer's source view and choose
+**Add to chat**. The chip includes the file path, line numbers and the exact
+text you selected. You can remove it before sending your message.
 
 A pull request appears as its icon and number. Its color reflects whether it was open, draft,
 merged, or closed when it was attached. Select it to inspect the captured title and branches,

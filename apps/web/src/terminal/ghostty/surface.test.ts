@@ -274,6 +274,33 @@ describe("GhosttyTerminalSurface visibility", () => {
     vi.restoreAllMocks();
   });
 
+  it("finds wide characters in scrollback, wraps the active match and refreshes with output", async () => {
+    const harness = createHarness();
+    const surface = await harness.create();
+    surface.write("你好TEST 好test\r\n" + "more\r\n".repeat(20) + "test");
+    expect(surface.find("TeSt", -1)).toMatchObject({ index: 2, total: 3 });
+    expect(surface.getSelection()).toBe("test");
+    expect(surface.find("TeSt", 3)).toMatchObject({ index: 0, total: 3 });
+    expect(surface.getSelection()).toBe("TEST");
+    expect(surface.getSelectionPosition()?.start.x).toBe(4);
+    expect(surface.isAtBottom()).toBe(false);
+    expect(surface.find("好", 1)).toMatchObject({ index: 1, total: 2 });
+    expect(surface.getSelection()).toBe("好");
+    surface.write("test");
+    expect(surface.find("test", -1)).toMatchObject({ index: 3, total: 4 });
+    expect(surface.find("missing", 0).total).toBe(0);
+    expect(surface.hasSelection()).toBe(false);
+    expect(harness.onData).not.toHaveBeenCalled();
+  });
+
+  it("keeps physical scrollback rows aligned after soft wraps", async () => {
+    const surface = await createHarness().create();
+    surface.write("x".repeat(80) + "\r\n\r\n  found");
+    expect(surface.find("found", 0).total).toBe(1);
+    expect(surface.getSelection()).toBe("found");
+    expect(surface.getSelectionPosition()?.start.x).toBe(2);
+  });
+
   it("preserves shell Ctrl+A and ordinary application navigation", async () => {
     vi.stubGlobal("navigator", { platform: "Linux x86_64" });
     const harness = createHarness();

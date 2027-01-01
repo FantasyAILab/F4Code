@@ -6,8 +6,11 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 
+import { msg } from "gt-i18n";
+import { CLI_SOURCE_INSTALL_URL } from "@f4code/shared/cliRelease";
 import * as NetService from "@f4code/shared/Net";
 
+import { m } from "../i18n/messages.ts";
 import * as DesktopObservability from "../app/DesktopObservability.ts";
 import * as DesktopBackendConfiguration from "../backend/DesktopBackendConfiguration.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
@@ -128,7 +131,12 @@ export const layer = Layer.effect(
                 Ref.set(
                   preflightErrorRef,
                   Option.some(
-                    "Another F4code server is using this distro's F4 home, or an older background service is set up for it. Stop that server or pair with it, or try `f4 update` in the distro. If the older launcher cannot update, run `f4 service uninstall` and optionally reinstall with `f4 service install` from a current CLI in the distro. Use `npx f4@latest` if `f4` is missing or outdated, and pass `--base-dir` with the service's F4 home to each command.",
+                    m(
+                      msg(
+                        "Another F4code server is using this WSL distro’s F4 home, or an older service is configured for it. Stop that server or pair with it. To update the service, use a shell in this distro. Run `f4 update`. If the launcher cannot update, run `f4 service uninstall`. To keep the service, reinstall it with `f4 service install` from a current CLI. Pass the service’s F4 home with `--base-dir` each time. If `f4` is missing or outdated, follow the instructions at {installUrl}.",
+                      ),
+                      { installUrl: CLI_SOURCE_INSTALL_URL },
+                    ),
                   ),
                 ),
               ),

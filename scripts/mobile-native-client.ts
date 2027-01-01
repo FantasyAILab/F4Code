@@ -853,13 +853,8 @@ const remoteBuildTimeoutMs = 25 * 60_000;
 /** A run this recent for the same client is joined instead of dispatching a second one. */
 const remoteBuildJoinMs = 30 * 60_000;
 
-/**
- * Build the client for HEAD in the `mobile-dev-client.yml` workflow (Blacksmith runners with warm
- * Gradle and ccache state) and download it from the shared cache. False means "build here
- * instead": no `gh`, no permission to dispatch, HEAD not on GitHub, native edits that HEAD does
- * not have (the workflow rejects a fingerprint it does not compute), or a failed run.
- */
-const buildOnBlacksmith = Effect.fn("nativeClient.buildOnBlacksmith")(
+/** Only a compatible remote with this checkout's native fingerprint can supply the build. */
+const buildRemotely = Effect.fn("nativeClient.buildRemotely")(
   function* (
     remote: RemoteCache,
     platform: NativePlatform,
@@ -872,8 +867,8 @@ const buildOnBlacksmith = Effect.fn("nativeClient.buildOnBlacksmith")(
     // The workflow itself runs this script: it must build, never dispatch.
     if (environment.GITHUB_ACTIONS === "true" || environment.F4_NATIVE_CLIENT_BUILD === "local")
       return false;
-    if (!(yield* isCommandAvailable("gh"))) return false;
-    const repository = environment.F4_NATIVE_CLIENT_REPOSITORY ?? "pingdotgg/t3code";
+    const repository = environment.F4_NATIVE_CLIENT_REPOSITORY?.trim();
+    if (!repository || !(yield* isCommandAvailable("gh"))) return false;
     const { repo } = yield* roots;
     const sha = yield* command("git", ["rev-parse", "HEAD"], false, repo);
     const pushed = yield* command(
@@ -1005,7 +1000,7 @@ export const resolveArtifact = Effect.fn("nativeClient.resolveArtifact")(functio
       return { ...artifact, source: "remote" as const, buildMs: yield* readBuildMs(directory) };
     }
   }
-  if (remote && (yield* buildOnBlacksmith(remote, platform, abi, fingerprint, key, directory))) {
+  if (remote && (yield* buildRemotely(remote, platform, abi, fingerprint, key, directory))) {
     yield* prune(path.dirname(directory), fingerprint);
     return { ...artifact, source: "remote" as const, buildMs: yield* readBuildMs(directory) };
   }
@@ -1286,7 +1281,6 @@ const main = Command.make(
         return yield* new NativeClientError({ message: `Unsupported Android ABI ${value}.` });
       return value;
     });
-    const task = `native-client:${platform}`;
     const operations = {
       fingerprint: fingerprint(platform),
       installedBinary: installedBinary(platform, device),

@@ -469,6 +469,27 @@ describe("EnvironmentProviderSettings routing", () => {
 });
 
 describe("EnvironmentProviderSettings provider list", () => {
+  it("offers the four core agents and keeps configured optional agents visible", async () => {
+    await setup();
+    state.settings = {
+      ...state.settings,
+      providerInstances: {
+        [ProviderInstanceId.make("cursor")]: {
+          driver: ProviderDriverKind.make("cursor"),
+          enabled: false,
+        },
+      },
+    };
+    await setProviders([provider()]);
+    await using _screen = await render(panel());
+    for (const name of ["Codex", "Claude", "OpenCode", "Pi", "Cursor"]) {
+      await expect
+        .element(page.getByRole("button", { name: `Select ${name}`, exact: true }))
+        .toBeInTheDocument();
+    }
+    await expect.element(page.getByRole("button", { name: "Select Grok" })).not.toBeInTheDocument();
+  });
+
   it("selects a provider when its row is clicked near the edge", async () => {
     await setup();
     await setProviders([provider()]);

@@ -12,7 +12,7 @@ Workflows are a Labs feature, off by default. Turn on **Settings → Labs → Wo
 
 Workflow files live in `~/.f4/workflows/` (or wherever `F4CODE_WORKFLOWS` points — a folder or a single file). The server watches the folder and reloads changes without a restart.
 
-- **Ask an agent (recommended):** copy the [`f4-workflows` skill](https://github.com/pingdotgg/t3code/blob/main/skills/f4-workflows/SKILL.md) into your agent's skills folder (such as `~/.claude/skills/` or `~/.agents/skills/`) and describe what you want.
+- **Ask an agent (recommended):** copy the [`f4-workflows` skill](https://github.com/melonlee/f4code/blob/main/skills/f4-workflows/SKILL.md) into your agent's skills folder (such as `~/.claude/skills/` or `~/.agents/skills/`) and describe what you want.
 - **Edit directly:** edit files in `~/.f4/workflows/`, or use **Definitions** on the Workflows page (saving and deleting in the app require terminal access). Before anything has run, open the page with **Open workflows** in the command palette.
 
 A small workflow, saved as `~/.f4/workflows/release.ts`:

@@ -375,13 +375,15 @@ it("shows a remote subagent's full title in its tooltip even when its environmen
       <ThreadRelationshipsPanel
         environmentId={environmentId}
         threadId={threadId}
-        showLineage
+        showLineage={false}
+        showSubagents
         showSideChats={false}
       />
     </div>,
     { router: "/environment/fork" },
   );
 
+  await expect.element(screen.getByRole("region", { name: "Subagents" })).toBeVisible();
   // A finished remote task sits with the other finished agents, not in its own list.
   await expect
     .element(screen.getByRole("button", { name: new RegExp(longTitle) }))

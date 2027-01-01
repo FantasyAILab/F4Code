@@ -22,6 +22,7 @@ import { HttpClient } from "effect/http";
 
 import {
   CLI_RELEASE_BASE_URL_ENV,
+  CLI_SOURCE_INSTALL_URL,
   cliReleaseChannelOf,
   crossesReleaseTrack,
 } from "@f4code/shared/cliRelease";
@@ -238,9 +239,11 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
           if (error._tag === "PinnedRuntimePreflightBlockedError") {
             return failWith(error.reason, error);
           }
-          if (mirror !== undefined && isUnpublishedRelease(error)) {
+          if (isUnpublishedRelease(error)) {
             return failWith(
-              `${mirror.organization}'s update mirror has no f4@${targetVersion} for this machine.`,
+              mirror === undefined
+                ? `No CLI archive was published for f4@${targetVersion} on this machine. Build from source at ${CLI_SOURCE_INSTALL_URL}`
+                : `${mirror.organization}'s update mirror has no f4@${targetVersion} for this machine.`,
               error,
             );
           }

@@ -11,9 +11,15 @@ import {
   type ServerSettings,
 } from "@f4code/contracts";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { msg } from "gt-react";
 
-import { inferenceServerIdFromName } from "./InferenceSettings.logic";
+import { m, type MessageResolver } from "../../i18n/messages";
+import {
+  inferenceServerIdFromName,
+  normalizeInferenceServerBaseUrl,
+} from "./InferenceSettings.logic";
 
 const decodeInstanceId = Schema.decodeOption(ProviderInstanceId);
 
@@ -49,7 +55,7 @@ export interface LocalModelAgentChoice {
 /**
  * Every agent, in preference order. An agent with no instance yet has not been checked, so it is
  * offered rather than reported missing. The recommendation prefers an installed agent, then an
- * unchecked one, and Codex only when neither Pi nor OpenCode can be used.
+ * unchecked one, and Codex only when all other agents are unavailable.
  */
 export function localModelAgentChoices(
   server: Pick<InferenceDiscoveredServer, "apiProtocols">,
@@ -127,6 +133,39 @@ export interface LocalModelSetupPlan {
   readonly instanceId: ProviderInstanceId;
   /** The instance to create or turn on; null when a linked one is ready to reuse. */
   readonly instanceMutation: ProviderInstanceMutation | null;
+}
+
+export function isLocalModelAddress(baseUrl: string) {
+  return (
+    Result.isSuccess(normalizeInferenceServerBaseUrl(baseUrl)) &&
+    LOOPBACK.has(urlParts(baseUrl).host.toLowerCase())
+  );
+}
+
+export function canQuickSetupLocalModel(
+  servers: ReadonlyArray<InferenceDiscoveredServer>,
+  agent: LocalModelAgentChoice,
+  plan: LocalModelSetupPlan,
+  registered?: InferenceServerConfig,
+) {
+  const [server] = servers;
+  return (
+    servers.length === 1 &&
+    server?.status === "ready" &&
+    isLocalModelAddress(server.baseUrl) &&
+    server.models.length === 1 &&
+    server.models[0]?.capabilities?.tools === true &&
+    agent.recommended &&
+    !agent.experimental &&
+    !agent.unchecked &&
+    agent.unavailableReason === undefined &&
+    (registered === undefined
+      ? server.registeredServerId === undefined
+      : registered.enabled &&
+        registered.fallbackServerId === undefined &&
+        sameAddress(registered.baseUrl, server.baseUrl)) &&
+    plan.instanceMutation?.operation !== "upsert"
+  );
 }
 
 /**
@@ -223,9 +262,11 @@ export function linkedModelSlug(
   models: ReadonlyArray<Pick<ServerProvider["models"][number], "slug">>,
   serverId: InferenceServerId,
   modelId: string,
+  requireGateway = false,
 ): string | undefined {
+  const gateway = models.find((model) => model.slug === `f4-${serverId}/${modelId}`)?.slug;
+  if (gateway !== undefined || requireGateway) return gateway;
   return (
-    models.find((model) => model.slug === `f4-${serverId}/${modelId}`)?.slug ??
     models.find((model) => model.slug === modelId)?.slug ??
     // Another server's gateway entry would send threads to the wrong machine.
     models.find((model) => !model.slug.startsWith("f4-") && model.slug.endsWith(`/${modelId}`))
@@ -235,12 +276,29 @@ export function linkedModelSlug(
 
 /** Where background writing will go, in the words the completion summary uses. */
 export function describeBackgroundWriting(
-  settings: Pick<ServerSettings, "textGenerationFallback" | "textGenerationModelSelectionExplicit">,
+  settings: Pick<
+    ServerSettings,
+    "textGenerationFallback" | "textGenerationModelSelectionExplicit" | "localInferenceOnly"
+  >,
+  resolve: MessageResolver = m,
 ): string {
-  if (settings.textGenerationModelSelectionExplicit) return "the model you chose for it";
-  return settings.textGenerationFallback === "any"
-    ? "local models first, then any provider"
-    : "local models";
+  if (!settings.localInferenceOnly && settings.textGenerationModelSelectionExplicit) {
+    return resolve(
+      msg(
+        "Background writing (titles, commit messages, pull request text) uses the model you chose for it.",
+      ),
+    );
+  }
+  if (!settings.localInferenceOnly && settings.textGenerationFallback === "any") {
+    return resolve(
+      msg(
+        "Background writing (titles, commit messages, pull request text) uses local models first, then any provider.",
+      ),
+    );
+  }
+  return resolve(
+    msg("Background writing (titles, commit messages, pull request text) uses local models."),
+  );
 }
 
 /**

@@ -1,3 +1,4 @@
+import { isLoopbackInferenceUrl } from "./localInference.ts";
 import * as NodeZlib from "node:zlib";
 
 import type { InferenceImageCheckInput, InferenceImageCheckResult } from "@f4code/contracts";
@@ -8,11 +9,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import { HttpClientRequest } from "effect/http";
 
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as Settings from "../serverSettings.ts";
+import { inferenceHttpClient } from "./inferenceHttpClient.ts";
 import * as InferenceAdmission from "./InferenceAdmission.ts";
 import * as InferenceImageVerdicts from "./InferenceImageVerdicts.ts";
 import * as InferenceServerRegistry from "./InferenceServerRegistry.ts";
@@ -144,7 +146,7 @@ export class InferenceImageChecks extends Context.Service<
 >()("f4/inference/InferenceImageChecks") {}
 
 export const make = Effect.gen(function* () {
-  const client = yield* HttpClient.HttpClient;
+  const client = yield* inferenceHttpClient;
   const settingsService = yield* Settings.ServerSettingsService;
   const secrets = yield* SecretResolver.SecretResolver;
   const registry = yield* InferenceServerRegistry.InferenceServerRegistry;
@@ -162,6 +164,13 @@ export const make = Effect.gen(function* () {
     if (config === undefined) return unknown("This model server is no longer registered.");
     const snapshot = (yield* registry.current).find((candidate) => candidate.id === serverId);
     const name = snapshot?.displayName ?? serverId;
+    if (
+      settings._tag === "Some" &&
+      settings.value.localInferenceOnly &&
+      !isLoopbackInferenceUrl(config.baseUrl)
+    ) {
+      return unknown("Local inference only is on.");
+    }
     if (!config.enabled) return unknown(`${name} is turned off.`);
     if (snapshot?.status !== "ready") return unknown(`${name} is not ready.`);
     if (!snapshot.models.some((served) => served.id === model)) {

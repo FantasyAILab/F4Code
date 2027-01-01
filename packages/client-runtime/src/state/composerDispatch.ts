@@ -1,4 +1,8 @@
-import { isClearComposerCommand, parseSideChatCommand } from "@f4code/shared/composerTrigger";
+import {
+  isClearComposerCommand,
+  isForkComposerCommand,
+  parseSideChatCommand,
+} from "@f4code/shared/composerTrigger";
 import { isUsageLimitsCommand } from "@f4code/shared/usageLimits";
 
 export type ComposerDispatchMode = "auto" | "queue" | "steer" | "restart";
@@ -59,12 +63,14 @@ export function composerRunsDraftLocally(input: {
   readonly holdsOnlyText: boolean;
   readonly sideChat: boolean;
   readonly usageLimits: boolean;
+  readonly fork?: boolean;
   readonly freshSession: boolean;
 }): boolean {
   if (input.sideChat && parseSideChatCommand(input.text) !== null) return true;
   if (!input.holdsOnlyText) return false;
   return (
     (input.usageLimits && isUsageLimitsCommand(input.text)) ||
+    (input.fork === true && isForkComposerCommand(input.text)) ||
     (input.freshSession && isClearComposerCommand(input.text))
   );
 }

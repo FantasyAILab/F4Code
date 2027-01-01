@@ -372,6 +372,9 @@ describe("server ownership", () => {
           assert.include(result.failure.message, f4Home);
           assert.include(result.failure.message, "f4 update");
           assert.include(result.failure.message, "f4 service restart");
+          assert.include(result.failure.message, "https://github.com/melonlee/f4code/releases");
+          assert.include(result.failure.message, "docs/user/install.md#build-from-source");
+          assert.notInclude(result.failure.message, "npx f4");
           assert.include(result.failure.message, "No server was stopped");
         }
       }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),

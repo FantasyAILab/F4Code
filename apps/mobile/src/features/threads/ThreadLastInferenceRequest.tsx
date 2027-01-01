@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, ThreadId } from "@f4code/contracts";
+import { formatThreadInferenceActivity } from "@f4code/client-runtime/state/inference-activity";
 import {
   formatLastInferenceRequestMeasures,
   formatLastRequestServer,
@@ -7,6 +8,7 @@ import {
   lastRequestObservations,
 } from "@f4code/client-runtime/state/inference-presentation";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -23,10 +25,30 @@ export function ThreadLastInferenceRequest(props: ThreadKey) {
   const canRead = useAtomValue(
     serverEnvironment.getThreadInferenceRequest.permissionAtom(props.environmentId),
   );
-  return hasServers && canRead ? <LastRequest {...props} /> : null;
+  return hasServers && canRead ? <Request {...props} /> : null;
+}
+
+function Request(props: ThreadKey) {
+  const gt = useGT();
+  const messages = useMessages();
+  const activity = useAtomValue(inferenceAtoms.threadInferenceActivityAtom(props));
+  if (activity === null) return <LastRequest {...props} />;
+  return (
+    <>
+      <Text className="px-5 pb-2 pt-2 text-sm font-f4-medium text-foreground-muted">
+        {gt("Current request")}
+      </Text>
+      <View className="mx-4 mb-3 rounded-2xl bg-grouped-card px-4 py-3">
+        <Text className="text-sm tabular-nums text-foreground">
+          {formatThreadInferenceActivity(activity, messages)}
+        </Text>
+      </View>
+    </>
+  );
 }
 
 function LastRequest(props: ThreadKey) {
+  const gt = useGT();
   const result = useAtomValue(inferenceAtoms.threadInferenceRequestAtom(props));
   const servers = useAtomValue(serverEnvironment.inferenceServersValueAtom(props.environmentId));
   const last = AsyncResult.getOrElse(result, () => null)?.last ?? null;
@@ -34,7 +56,7 @@ function LastRequest(props: ThreadKey) {
   return (
     <>
       <Text className="px-5 pb-2 pt-2 text-sm font-f4-medium text-foreground-muted">
-        Last request
+        {gt("Last request")}
       </Text>
       <View className="mx-4 mb-3 gap-1 rounded-2xl bg-grouped-card px-4 py-3">
         <Text className="text-sm tabular-nums text-foreground">
@@ -50,7 +72,7 @@ function LastRequest(props: ThreadKey) {
             {observation}
           </Text>
         ))}
-        <Text className="text-xs text-foreground-muted">Measured by F4&apos;s gateway</Text>
+        <Text className="text-xs text-foreground-muted">{gt("Measured by F4's gateway")}</Text>
       </View>
     </>
   );

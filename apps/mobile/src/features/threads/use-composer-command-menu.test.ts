@@ -88,6 +88,23 @@ describe("mobile slash commands", () => {
     ).toEqual({ text: "/plan ", cursor: 6 });
   });
 
+  it("shows one local fork command only when a reply can be forked", () => {
+    const build = (offersFork: boolean, atMessageStart = true) =>
+      buildComposerSlashCommandItems({
+        query: "fork",
+        atMessageStart,
+        hasThread: true,
+        offersFork,
+        selectedProviderStatus: {
+          driver: ProviderDriverKind.make("claudeAgent"),
+          slashCommands: [{ name: "fork", description: "Fork" }],
+        },
+      }).map((item) => item.id);
+    expect(build(true)).toEqual(["cmd:fork"]);
+    expect(build(false)).toEqual([]);
+    expect(build(true, false)).toEqual([]);
+  });
+
   it("offers F4's /clear in place of the provider's, only at the message start", () => {
     const claude = {
       driver: ProviderDriverKind.make("claudeAgent"),

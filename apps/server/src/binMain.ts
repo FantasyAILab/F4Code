@@ -39,6 +39,43 @@ export async function runCliCommand() {
       import("@f4code/provider-cursor/server/worker"),
     ]);
     await runCursorSdkWorker(NodeServices.layer);
+  } else if (command === "mcp-lazy") {
+    const [
+      NodeRuntime,
+      NodeServices,
+      NodeCrypto,
+      Effect,
+      { Command },
+      { mcpLazyCommand },
+      packageJson,
+    ] = await Promise.all([
+      import("@effect/platform-node/NodeRuntime"),
+      import("@effect/platform-node/NodeServices"),
+      import("@effect/platform-node/NodeCrypto"),
+      import("effect/Effect"),
+      import("effect/cli"),
+      import("./cli/mcpLazy.ts"),
+      import("../package.json", { with: { type: "json" } }),
+    ]);
+    Command.runWith(mcpLazyCommand, { version: packageJson.default.version })(
+      process.argv.slice(3),
+    ).pipe(
+      Effect.provide([NodeServices.layer, NodeCrypto.layer]),
+      NodeRuntime.runMain({ disableErrorReporting: true }),
+    );
+  } else if (process.argv.length === 3 && (command === "--version" || command === "-v")) {
+    // SSH setup probes the installed version; a bare command renders Effect's own version output.
+    const [NodeRuntime, NodeServices, Effect, { Command }, packageJson] = await Promise.all([
+      import("@effect/platform-node/NodeRuntime"),
+      import("@effect/platform-node/NodeServices"),
+      import("effect/Effect"),
+      import("effect/cli"),
+      import("../package.json", { with: { type: "json" } }),
+    ]);
+    Command.run(Command.make("f4"), { version: packageJson.default.version }).pipe(
+      Effect.provide(NodeServices.layer),
+      NodeRuntime.runMain,
+    );
   } else {
     enableCliCompileCache();
     // Windows desktop launches without stdin; attach before reading, except on fast paths using pipes.

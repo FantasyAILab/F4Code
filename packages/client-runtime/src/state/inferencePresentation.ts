@@ -11,6 +11,8 @@ import type {
   UnifiedSettings,
 } from "@f4code/contracts";
 import { formatPercent, formatTokens as formatUsageTokens } from "@f4code/shared/usageFormat";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 export type InferenceServers = UnifiedSettings["inferenceServers"];
 
@@ -79,11 +81,14 @@ export interface InferenceServerOutage {
  * The server a selected agent is linked to, while it is down. Its gateway models drop out of the
  * agent's list until it answers again; checking and turned-off servers are not an outage.
  */
-export function inferenceServerOutage(input: {
-  readonly serverId: string | undefined;
-  readonly servers: InferenceServers;
-  readonly snapshots: ReadonlyArray<InferenceServerSnapshot>;
-}): InferenceServerOutage | null {
+export function inferenceServerOutage(
+  input: {
+    readonly serverId: string | undefined;
+    readonly servers: InferenceServers;
+    readonly snapshots: ReadonlyArray<InferenceServerSnapshot>;
+  },
+  resolve: MFunctionType = mFallback,
+): InferenceServerOutage | null {
   if (input.serverId === undefined) return null;
   const config = input.servers[input.serverId as InferenceServerId];
   const snapshot = input.snapshots.find((candidate) => candidate.id === input.serverId);
@@ -93,7 +98,7 @@ export function inferenceServerOutage(input: {
     id: input.serverId as InferenceServerId,
     name: inferenceServerDisplayName(input.serverId, config),
     baseUrl: config.baseUrl,
-    message: snapshot.message ?? "It did not answer its last check.",
+    message: snapshot.message ?? resolve(msg("It did not answer its last check.")),
   };
 }
 
@@ -193,6 +198,15 @@ function formatContextTokens(tokens: number): string {
   return String(tokens);
 }
 
+export function describeInferenceModelTools(
+  model: InferenceServerModel,
+  resolve: MFunctionType = mFallback,
+) {
+  const tools = model.capabilities?.tools;
+  if (tools === undefined) return resolve(msg("Tool support unknown"));
+  return tools ? resolve(msg("Supports tools")) : resolve(msg("No tool support"));
+}
+
 /** "128k context", with the trained window only when the server serves a different one. */
 export function describeInferenceModelContext(model: InferenceServerModel): string | null {
   const served = model.servedContextWindow;
@@ -207,14 +221,51 @@ export function describeInferenceModelContext(model: InferenceServerModel): stri
 }
 
 export function describeInferenceServerLoad(
-  snapshot: Pick<InferenceServerSnapshot, "load" | "maxConcurrentRequests">,
+  snapshot: Pick<
+    InferenceServerSnapshot,
+    "load" | "maxConcurrentRequests" | "gatewayQueue" | "gpuMemory"
+  >,
+  resolve: MFunctionType = mFallback,
 ): string | null {
   const parts: string[] = [];
+  const queue = snapshot.gatewayQueue;
+  if (queue) {
+    parts.push(
+      resolve(
+        msg("F4 · {active}/{capacity} active · {queued} queued", {
+          active: queue.active.length,
+          capacity: queue.capacity,
+          queued: queue.waiting.length,
+        }),
+      ),
+    );
+    const current = queue.active.length === 1 ? queue.active[0] : undefined;
+    if (current?.ttftMs !== undefined) parts.push(`TTFT ${formatMeasuredSeconds(current.ttftMs)}`);
+    if (current?.decodeTokensPerSecond !== undefined)
+      parts.push(formatTokensPerSecond(current.decodeTokensPerSecond));
+  }
   if (snapshot.load) {
-    parts.push(`${snapshot.load.running} running`, `${snapshot.load.waiting} waiting`);
+    parts.push(
+      resolve(
+        msg("Engine · {running} running · {waiting} waiting", {
+          running: snapshot.load.running,
+          waiting: snapshot.load.waiting,
+        }),
+      ),
+    );
   }
   if (snapshot.maxConcurrentRequests !== undefined) {
-    parts.push(`up to ${snapshot.maxConcurrentRequests} at once`);
+    parts.push(resolve(msg("up to {count} at once", { count: snapshot.maxConcurrentRequests })));
+  }
+  if (snapshot.gpuMemory) {
+    parts.push(
+      resolve(
+        msg("VRAM · {used} GiB used · {free} GiB free", {
+          used: formatGib(snapshot.gpuMemory.usedBytes),
+          free: formatGib(snapshot.gpuMemory.freeBytes),
+        }),
+      ),
+    );
   }
   return parts.length === 0 ? null : parts.join(" · ");
 }
@@ -231,13 +282,14 @@ export interface InferencePromptCacheHealth {
 
 export function describeInferencePromptCache(
   snapshot: Pick<InferenceServerSnapshot, "engine" | "promptCache">,
+  resolve: MFunctionType = mFallback,
 ): InferencePromptCacheHealth | null {
   const cache = snapshot.promptCache;
   if (cache === undefined) return null;
   const tensorFold = snapshot.engine === "TensorFold";
   if (cache.status === "none") {
     return {
-      summary: "No prompt cache: every request reads its whole prompt",
+      summary: resolve(msg("No prompt cache: every request reads its whole prompt")),
       warning: null,
       advice: tensorFold
         ? "Start TensorFold with --prompt-cache-gib to keep threads warm, if memory allows."
@@ -277,13 +329,13 @@ function relativeUnitMs(elapsedMs: number): number {
   return elapsedMs < HOUR_MS ? MINUTE_MS : elapsedMs < DAY_MS ? HOUR_MS : DAY_MS;
 }
 
-function relativeAgoLabel(elapsedMs: number): string {
+function checkedAgoLabel(elapsedMs: number, resolve: MFunctionType): string {
   const minutes = Math.floor(elapsedMs / MINUTE_MS);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 1) return resolve(msg("Checked just now"));
+  if (minutes < 60) return resolve(msg("Checked {count}m ago", { count: minutes }));
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
+  if (hours < 24) return resolve(msg("Checked {count}h ago", { count: hours }));
+  return resolve(msg("Checked {count}d ago", { count: Math.floor(hours / 24) }));
 }
 
 export interface InferenceServerProbeFreshness {
@@ -298,6 +350,7 @@ export function describeInferenceServerProbeFreshness(
   checkedAt: string,
   probeIntervalMs: number,
   nowMs: number,
+  resolve: MFunctionType = mFallback,
 ): InferenceServerProbeFreshness | null {
   const checkedMs = Date.parse(checkedAt);
   if (Number.isNaN(checkedMs)) return null;
@@ -312,7 +365,7 @@ export function describeInferenceServerProbeFreshness(
   const staleAtMs = probeIntervalMs > 0 ? checkedMs + 2 * probeIntervalMs : Infinity;
   const stale = nowMs >= staleAtMs;
   return {
-    label: `Checked ${relativeAgoLabel(elapsedMs)}`,
+    label: checkedAgoLabel(elapsedMs, resolve),
     stale,
     msUntilChange: stale ? labelChangeMs : Math.min(labelChangeMs, staleAtMs - nowMs),
   };
@@ -378,8 +431,13 @@ export function formatCachedShare(share: number | null): string {
 }
 
 /** "Last request: 12.3K prompt tokens (80% cached) · TTFT 1.2 s · 35 tok/s · waited 0.4 s" */
-export function formatLastInferenceRequest(last: InferenceThreadLastRequest): string {
-  return `Last request: ${formatLastInferenceRequestMeasures(last)}`;
+export function formatLastInferenceRequest(
+  last: InferenceThreadLastRequest,
+  resolve: MFunctionType = mFallback,
+): string {
+  return resolve(
+    msg("Last request: {measures}", { measures: formatLastInferenceRequestMeasures(last) }),
+  );
 }
 
 /** "12.3K prompt tokens (80% cached) · TTFT 1.2 s · 35 tok/s · waited 0.4 s" */
@@ -439,7 +497,10 @@ export function inferenceServerSnapshotName(
   servers: ReadonlyArray<InferenceServerSnapshot> | null | undefined,
   id: InferenceServerId,
 ): string {
-  return servers?.find((server) => server.id === id)?.displayName ?? id;
+  const name = servers?.find((server) => server.id === id)?.displayName ?? id;
+  return servers?.some((server) => server.id !== id && server.displayName === name)
+    ? `${name} (${id})`
+    : name;
 }
 
 // Usage → Local compute.

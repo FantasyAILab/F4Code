@@ -151,7 +151,7 @@ async function recoverRecord(
     native.parent(backendPid) !== auditTokenPid(record.launcher);
 
   if (status(native, record.backend) === "gone") return true;
-  if (!ownsOrphan()) return false;
+  if (!native.supportsSignals || !ownsOrphan()) return false;
 
   options.signal.throwIfAborted();
   options.onRecovery(backendPid);
@@ -226,6 +226,7 @@ export function make(input: {
           readBootId(),
           scope(),
         ]);
+        if (!native.supportsSignals) return undefined;
         const launcher = native.read(input.launcherPid);
         const backend = native.read(backendPid);
         // A token and executable alone do not prove this desktop actually spawned this process.

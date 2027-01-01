@@ -1233,15 +1233,40 @@ export const layerInProcessMcpServer = McpServer.middleware<{
   { global: true },
 ).pipe(Layer.provideMerge(McpServer.McpServer.layer));
 
-export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE, RR>) =>
-  McpServer.layerHttp({
+export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE, RR>) => {
+  const transport = McpServer.layerHttp({
     name: "F4code",
     version: packageJson.version,
     path: MCP_HTTP_PATH,
     protocols: mcpProtocols,
     allowSessionTermination: true,
     registrations,
-  }).pipe(Layer.provide(layerMcpAuthMiddleware));
+  });
+  return Layer.unwrap(
+    Effect.gen(function* () {
+      // Keep the transport alive for the server scope without capturing the first caller's identity.
+      const build = HttpRouter.toHttpEffect(
+        transport.pipe(Layer.provideMerge(Layer.fresh(HttpRouter.layer))),
+      );
+      const host = yield* Effect.context<Effect.Services<typeof build>>();
+      const start = yield* build.pipe(
+        Effect.setContext(host),
+        Effect.uninterruptible,
+        Effect.cachedWithTTL((exit) => (exit._tag === "Success" ? Duration.infinity : "1 second")),
+      );
+      return HttpRouter.add(
+        "*",
+        MCP_HTTP_PATH,
+        start.pipe(
+          Effect.matchEffect({
+            onFailure: () => Effect.succeed(HttpServerResponse.empty({ status: 503 })),
+            onSuccess: (handle) => handle,
+          }),
+        ),
+      ).pipe(Layer.provide(layerMcpAuthMiddleware));
+    }),
+  );
+};
 
 /** Every tool the F4 MCP server advertises. AgentContextBudget.test.ts measures this set. */
 export const layerTools = Layer.mergeAll(

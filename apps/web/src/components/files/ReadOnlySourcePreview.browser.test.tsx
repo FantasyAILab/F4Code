@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { cdp, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import { render } from "../../../test/render";
@@ -90,6 +90,43 @@ describe("ReadOnlySourcePreview", () => {
         "second",
       ]),
     );
+  });
+
+  it("quotes just the selected characters in a read-only preview", async () => {
+    await getSyntaxHighlighterPromise("text");
+    const onQuote = vi.fn();
+    await using screen = await render(
+      <div className="flex h-100 flex-col">
+        <ReadOnlySourcePreview name="notes.txt" text={text} onQuote={onQuote} />
+      </div>,
+    );
+    const root = screen.container.querySelector("diffs-container")!.shadowRoot!;
+    const rows = () => root.querySelectorAll("[data-line]");
+    await vi.waitFor(() => expect(rows()[0]?.textContent).toBe("line 1"));
+    const rowText = (index: number) => rows()[index]!.querySelector("span")!.firstChild!;
+    document.getSelection()!.setBaseAndExtent(rowText(3), 3, rowText(2), 2);
+    await page.getByRole("button", { name: "Add to chat" }).click();
+    expect(onQuote).toHaveBeenCalledWith({ startLine: 3, endLine: 4, selectedText: "ne 3\nlin" });
+  });
+
+  it("does not silently truncate a selection that exceeds the review limit", async () => {
+    await getSyntaxHighlighterPromise("text");
+    const onQuote = vi.fn();
+    await using screen = await render(
+      <div className="flex h-100 flex-col">
+        <ReadOnlySourcePreview name="notes.txt" text={text.repeat(15)} onQuote={onQuote} />
+      </div>,
+    );
+    const root = screen.container.querySelector("diffs-container")!.shadowRoot!;
+    const firstRow = () => root.querySelector("[data-line]");
+    await vi.waitFor(() => expect(firstRow()?.textContent).toBe("line 1"));
+    await userEvent.click(firstRow()!);
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+    const button = page.getByRole("button", { name: "Selection is too long to cite" });
+    await expect.element(button).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(button).not.toBeInTheDocument();
+    expect(onQuote).not.toHaveBeenCalled();
   });
 
   it("copies the whole file after Select All, wherever the preview is scrolled", async () => {

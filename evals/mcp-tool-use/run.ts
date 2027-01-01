@@ -511,7 +511,9 @@ const toolResult = (id: string, content: unknown): Block => ({
 });
 const texts = (content: typeof Content.Type) =>
   typeof content === "string" ? [content] : content.flatMap((block) => block.text ?? []);
-const isF4Name = (name: string) => name.startsWith(F4_PREFIX) || name.startsWith("mcp__f4_code__");
+const f4Prefixes = [F4_PREFIX, "mcp__f4_code__"];
+const f4PrefixFor = (name: string) => f4Prefixes.find((prefix) => name.startsWith(prefix));
+const isF4Name = (name: string) => f4PrefixFor(name) !== undefined;
 const hasTool = (tools: ReadonlyArray<ApiTool>, name: string) =>
   tools.some((tool) => tool.name === name);
 
@@ -529,8 +531,9 @@ const CODEX_NAMES: Readonly<Record<string, string>> = {
 };
 export const normalizeToolName = (name: string) => {
   const bare = name.slice(name.lastIndexOf(".") + 1);
-  return isF4Name(bare)
-    ? bare.slice(F4_PREFIX.length)
+  const prefix = f4PrefixFor(bare);
+  return prefix !== undefined
+    ? bare.slice(prefix.length)
     : (CODEX_NAMES[bare] ??
         PI_TOOL_NAMES[bare] ??
         OPENCODE_TOOL_NAMES[bare] ??
@@ -667,7 +670,7 @@ const claudeQueryOptions = (model: Model, device = true, browser = true) => {
     nativeThreadId: "mcp-tool-use-eval",
     resume: false,
     cwd: null,
-    mcpServers: { "f4code": { type: "http", url: "http://127.0.0.1/mcp" } },
+    mcpServers: { f4code: { type: "http", url: "http://127.0.0.1/mcp" } },
     deviceToolsAvailable: device,
     browserToolsAvailable: browser,
   };

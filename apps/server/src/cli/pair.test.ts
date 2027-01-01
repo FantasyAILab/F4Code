@@ -15,6 +15,7 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
@@ -134,6 +135,78 @@ const withDescriptorServer = <A, E, R>(
   );
 
 describe("f4 pair", () => {
+  it.effect("checks an explicit self-hosted origin before minting a scoped pairing URL", () =>
+    withDescriptorServer((origin) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "f4-pair-origin-" });
+        const userdata = NodePath.join(baseDir, "userdata");
+        yield* persistServerRuntimeState({
+          path: NodePath.join(userdata, "server-runtime.json"),
+          state: yield* makePersistedServerRuntimeState({
+            config: { host: "127.0.0.1", devUrl: undefined },
+            port: Number(new URL(origin).port),
+          }),
+        });
+        const fetch = yield* FetchHttpClient.Fetch;
+        const requests: string[] = [];
+        const pair = (url: string, ...args: string[]) =>
+          captureStdout(
+            runCli(["pair", "--base-dir", baseDir, "--url", url, ...args]).pipe(
+              Effect.provideService(FetchHttpClient.Fetch, async (input, init) => {
+                if (String(input).startsWith(origin)) return fetch(input, init);
+                requests.push(String(input));
+                assert.equal(init?.redirect, "error");
+                assert.isFalse(new Headers(init?.headers).has("authorization"));
+                if (String(input).includes("other.example")) {
+                  return Response.json({ ...testDescriptor, environmentId: "other" });
+                }
+                if (String(input).includes("redirect.example")) {
+                  return Response.redirect(origin, 302);
+                }
+                return Response.json(testDescriptor);
+              }),
+            ),
+          );
+
+        for (const url of [
+          "https://host.example/path",
+          "https://someone@host.example",
+          "https://host.example/?token=secret",
+          "https://host.example/#token=secret",
+          "http://host.example",
+          "http://0.0.0.0",
+          "file:///tmp",
+        ]) {
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(pair(url))));
+        }
+        assert.isTrue(
+          Exit.isFailure(yield* Effect.exit(pair("https://host.example", "--tailscale"))),
+        );
+        assert.deepEqual(requests, []);
+        for (const url of ["https://other.example", "https://redirect.example"]) {
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(pair(url))));
+        }
+        assert.deepEqual(yield* fs.readDirectory(userdata), ["server-runtime.json"]);
+        const output = yield* pair("https://host.example/", "--scope", "orchestration:read");
+        assert.deepEqual(requests, [
+          "https://other.example/.well-known/f4/environment",
+          "https://redirect.example/.well-known/f4/environment",
+          "https://host.example/.well-known/f4/environment",
+        ]);
+        const pairingUrl = /Pairing URL: (https:\/\/host\.example\/pair#token=[A-Z2-9]+)/.exec(
+          output,
+        )?.[1];
+        assert.isString(pairingUrl);
+        assert.include(output, `App link: ${buildPairingAppLink(pairingUrl!)}`);
+        const listed = yield* captureStdout(
+          runCli(["auth", "pairing", "list", "--base-dir", baseDir, "--json"]),
+        );
+        expect(JSON.parse(listed)).toMatchObject([{ scopes: ["orchestration:read"] }]);
+      }),
+    ).pipe(Effect.provide(layerCliRuntime)),
+  );
+
   it.effect("publishes an IPv6-only server through Tailscale Serve when pairing", () =>
     withDescriptorServer(
       (origin) =>
@@ -498,10 +571,7 @@ describe("f4 pair", () => {
           ]);
           assert.isTrue(Exit.isFailure(exit));
           if (Exit.isFailure(exit)) {
-            assert.include(
-              String(Cause.squash(exit.cause)),
-              `f4@0.0.45 pair --base-dir ${baseDir}`,
-            );
+            assert.include(String(Cause.squash(exit.cause)), `f4 pair --base-dir ${baseDir}`);
           }
         }),
       "127.0.0.1",

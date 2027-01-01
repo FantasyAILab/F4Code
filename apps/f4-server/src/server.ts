@@ -83,17 +83,13 @@ function parseRegisterInput(body: unknown): RegisterEnvironmentInput | null {
       ? body.platform.trim()
       : null;
   const version =
-    typeof body.version === "string" && body.version.trim().length > 0
-      ? body.version.trim()
-      : null;
+    typeof body.version === "string" && body.version.trim().length > 0 ? body.version.trim() : null;
   return { id, label, endpoints, mcpUrl, e2eeFingerprint, platform, version };
 }
 
 export async function startF4Server(options: F4ServerOptions): Promise<RunningF4Server> {
   const host = options.host ?? "127.0.0.1";
-  const store = new F4ServerStore(options.dbPath, {
-    ...(options.onlineTtlMs === undefined ? {} : { onlineTtlMs: options.onlineTtlMs }),
-  });
+  const store = new F4ServerStore(options.dbPath, options);
 
   const requireAuth = (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse): boolean => {
     const header = req.headers.authorization ?? "";
@@ -229,7 +225,8 @@ export async function startF4Server(options: F4ServerOptions): Promise<RunningF4
   });
 
   const address = server.address();
-  const actualPort = typeof address === "object" && address !== null ? address.port : (options.port ?? 8787);
+  const actualPort =
+    typeof address === "object" && address !== null ? address.port : (options.port ?? 8787);
   const url = `http://${host === "0.0.0.0" ? "127.0.0.1" : host}:${actualPort}`;
 
   return {

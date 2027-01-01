@@ -3029,9 +3029,42 @@ it.effect(
 
         yield* updateServer(spark, server("http://spark-moved.test/v1", false));
         const fourth = ThreadId.make("thread-pinned-fourth");
-        yield* open(fourth);
+        const fourthSession = yield* open(fourth);
         assert.isUndefined(yield* routeOf(fourth));
         assert.equal((yield* routeOf(third))?.url, "http://spark-moved.test/v1");
+
+        yield* updateServer(spark, server("http://127.0.0.1:8888/v1"));
+        yield* settings.updateSettings({ localInferenceOnly: true });
+        const stale = Option.getOrThrow(yield* manager.get(fourthSession));
+        const runId = idAllocator.derive.run({ threadId: fourth, ordinal: 1 });
+        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+        const refused = yield* Effect.flip(
+          stale.startTurn({
+            appThread: (yield* projectionStore.getThreadProjection(fourth)).thread,
+            threadId: fourth,
+            runId,
+            runOrdinal: 1,
+            providerTurnOrdinal: 1,
+            attemptId: idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 }),
+            rootNodeId: idAllocator.derive.rootNode({ runId }),
+            providerThread: makeProviderThread({
+              idAllocator,
+              threadId: fourth,
+              providerSessionId: fourthSession,
+              now: yield* DateTime.now,
+            }),
+            message: {
+              createdBy: "user",
+              creationSource: "web",
+              messageId: yield* idAllocator.allocate.message({ threadId: fourth, ordinal: 1 }),
+              text: "turn",
+              attachments: [],
+            },
+            modelSelection,
+            runtimePolicy,
+          }),
+        );
+        assert.deepInclude(refused, { refusedBeforePrompt: true });
       }).pipe(
         Effect.provide(
           Layer.merge(

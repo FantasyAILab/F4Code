@@ -181,6 +181,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
     { asset: "checksums", status: 504 },
     { asset: "archive", status: 503 },
     { asset: "checksums", status: 403 },
+    { asset: "checksums", status: 404 },
   ])("reports an HTTP $status downloading $asset and allows retry", ({ asset, status }) =>
     Effect.gen(function* () {
       let failDownload = true;
@@ -208,7 +209,9 @@ it.layer(NodeServices.layer)("server self update", (it) => {
       yield* TestClock.adjust("14 seconds");
       const error = yield* Fiber.join(failing);
       expect(error.reason).toBe(
-        `Could not prepare f4@1.1.0 while downloading the f4 release ${asset} (HTTP ${status} from cdn.example).`,
+        status === 404
+          ? "No CLI archive was published for f4@1.1.0 on this machine. Build from source at https://github.com/melonlee/f4code/blob/main/docs/user/install.md#build-from-source"
+          : `Could not prepare f4@1.1.0 while downloading the f4 release ${asset} (HTTP ${status} from cdn.example).`,
       );
       expect(order).toEqual([]);
       const fs = yield* FileSystem.FileSystem;

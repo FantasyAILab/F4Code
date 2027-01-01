@@ -58,7 +58,7 @@ import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { useF4ConnectTurnOn } from "~/cloud/useF4ConnectTurnOn";
 import { useCloudLinkController } from "~/cloud/useCloudLinkController";
 import { useManagedTunnelUsage } from "~/cloud/managedRelayState";
-import { useF4ConnectAccountPage } from "../clerk/F4ConnectAccountPages";
+import { getF4ConnectAccountPage } from "../clerk/F4ConnectAccountPages";
 import { TunnelLimitAlert, TunnelUsageMeter } from "../cloud/TunnelUsage";
 import { environmentCatalog } from "~/connection/catalog";
 import { readEnvironmentScope } from "~/state/session";
@@ -74,7 +74,7 @@ import {
   ServerUpdateProgress,
 } from "../ServerUpdateAction";
 import { CloudEnvironmentConnectRows } from "../cloud/CloudEnvironmentConnectList";
-import { useF4ConnectAuthPrompt } from "../clerk/useF4ConnectAuthPrompt";
+import { getF4ConnectAuthPrompt } from "../clerk/useF4ConnectAuthPrompt";
 
 type SavedBackendListRowProps = {
   environment: EnvironmentPresentation;
@@ -518,7 +518,7 @@ function CloudLinkSwitch({
 /** Tunnel meter, plus the upgrade prompt after the relay refuses a tunnel at the cap. */
 function F4ConnectTunnelUsage({ tunnelLimit }: { readonly tunnelLimit: number | null }) {
   const usage = useManagedTunnelUsage();
-  const accountPage = useF4ConnectAccountPage();
+  const accountPage = getF4ConnectAccountPage();
   const openAccountPage = accountPage.open;
   // Usage when the relay refused. The relay also counts tunnels still being set up, so only
   // a freed tunnel or a higher cap clears the alert, not a meter that merely shows room.
@@ -596,7 +596,7 @@ function ConfiguredCloudLinkRow({
     needsRelayConfiguration,
     reconcileCloudState,
   } = useCloudLinkController(environmentId);
-  const { openAuthPrompt } = useF4ConnectAuthPrompt();
+  const { openAuthPrompt } = getF4ConnectAuthPrompt();
   // The server unlinks and refuses relay changes under such a policy; unlinking stays possible.
   const messages = useMessages();
   const connectDenial = managedCapabilityDenial(

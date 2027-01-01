@@ -11,8 +11,9 @@ import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 
-import WorkflowsMigration from "../../apps/server/src/persistence/Migrations/110_Workflows.ts";
-import WorkflowRunTagsMigration from "../../apps/server/src/persistence/Migrations/115_WorkflowRunTags.ts";
+import WorkflowsMigration from "../../apps/server/src/persistence/Migrations/133_Workflows.ts";
+import WorkflowSkippedRunsMigration from "../../apps/server/src/persistence/Migrations/136_WorkflowSkippedRuns.ts";
+import WorkflowRunTagsMigration from "../../apps/server/src/persistence/Migrations/138_WorkflowRunTags.ts";
 import type { WorkflowDefinition } from "../../apps/server/src/workflows/workflow.ts";
 import {
   type AgentResult,
@@ -75,7 +76,13 @@ const world = Effect.fn("gradeWorkflow.world")(function* (
   const path = yield* Path.Path;
   const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "f4-workflow-eval-" });
   const database = NodeSqliteClient.layer({ filename: path.join(directory, "state.sqlite") });
-  yield* Effect.provide(Effect.andThen(WorkflowsMigration, WorkflowRunTagsMigration), database);
+  yield* Effect.provide(
+    WorkflowsMigration.pipe(
+      Effect.andThen(WorkflowSkippedRunsMigration),
+      Effect.andThen(WorkflowRunTagsMigration),
+    ),
+    database,
+  );
   const turns: Array<AgentTurnInput> = [];
   const asked = new Map<string, AgentTurnInput>();
   const agents = WorkflowAgents.of({

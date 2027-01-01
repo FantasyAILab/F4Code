@@ -3,7 +3,7 @@ import {
   ServerNpmReleaseInput,
   type ServerNpmRelease,
 } from "@f4code/contracts";
-import { npmReleaseDatabaseMigration } from "@f4code/shared/cliRelease";
+import { cliReleaseChannelOf, npmReleaseDatabaseMigration } from "@f4code/shared/cliRelease";
 import { resolveCommandPath } from "@f4code/shared/shell";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
@@ -37,23 +37,26 @@ export class NpmRelease extends Context.Service<
   }
 >()("f4/cloud/npmRelease") {}
 
-function toRelease(spec: string, json: string) {
+const toRelease = Effect.fn("NpmRelease.toRelease")(function* (spec: string, json: string) {
   const decoded = Option.getOrUndefined(decodeManifest(json));
   const manifest =
     typeof decoded === "string"
       ? { version: decoded }
       : decoded && ("version" in decoded ? decoded : decoded[0]);
   if (!manifest || (spec !== "latest" && spec !== "nightly" && manifest.version !== spec)) {
-    return Effect.fail(
-      new ServerNpmReleaseError({ reason: "npm returned invalid release metadata." }),
-    );
+    return yield* new ServerNpmReleaseError({ reason: "npm returned invalid release metadata." });
   }
   const databaseMigration = npmReleaseDatabaseMigration(manifest);
-  return Effect.succeed({
-    version: manifest.version,
-    ...(databaseMigration === undefined ? {} : { databaseMigration }),
-  });
-}
+  // The public npm name can refer to an unrelated package. Our launcher always includes migration metadata.
+  if (
+    databaseMigration === undefined ||
+    (spec === "latest" && cliReleaseChannelOf(manifest.version) !== "stable") ||
+    (spec === "nightly" && cliReleaseChannelOf(manifest.version) !== "nightly")
+  ) {
+    return null;
+  }
+  return { version: manifest.version, databaseMigration };
+});
 
 export const make = Effect.fn("NpmRelease.make")(function* () {
   const runner = yield* ProcessRunner.ProcessRunner;

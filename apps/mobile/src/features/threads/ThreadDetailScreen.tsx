@@ -11,7 +11,7 @@ import {
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
-import { formatThreadInferenceWait } from "@f4code/client-runtime/state/inference-activity";
+import { formatThreadInferenceActivity } from "@f4code/client-runtime/state/inference-activity";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { inferenceAtoms } from "../../state/server";
 import { parseThreadKey, threadKey } from "@f4code/client-runtime/state/entities";
@@ -304,6 +304,7 @@ export interface ThreadDetailScreenProps {
   /** Present while the thread's queue is held. */
   readonly onResumeQueue: (() => Promise<void>) | null;
   readonly offersSideChat: boolean;
+  readonly onForkLatest?: (() => void) | undefined;
   readonly onSendMessage: (
     followUp?: ActiveTurnComposerAction,
     beforeDispatch?: (
@@ -581,8 +582,8 @@ function ThreadDetailBody(
     useAtomValue(orchestrationEnvironment.forceStopThread.permissionAtom(props.environmentId)) &&
     props.serverConfig?.environment.capabilities.threadForceStop === true;
   const [forceStoppingKey, setForceStoppingKey] = useState<string | null>(null);
-  const inferenceWait = useAtomValue(
-    inferenceAtoms.threadInferenceWaitAtom({
+  const inferenceActivity = useAtomValue(
+    inferenceAtoms.threadInferenceActivityAtom({
       environmentId: props.environmentId,
       threadId: props.selectedThread.id,
     }),
@@ -893,9 +894,13 @@ function ThreadDetailBody(
     if (
       props.activeWorkStartedAt !== null &&
       contentPresentationKind === "ready" &&
-      inferenceWait !== null
+      inferenceActivity !== null
     ) {
-      return { kind: "inference-wait", label: formatThreadInferenceWait(inferenceWait) };
+      return {
+        kind: "inference-wait",
+        active: inferenceActivity.kind === "active",
+        label: formatThreadInferenceActivity(inferenceActivity, messages),
+      };
     }
     if (props.selectedThread.goal !== null && contentPresentationKind === "ready") {
       const goal = presentProviderGoal(props.selectedThread.goal, false, messages);
@@ -976,14 +981,15 @@ function ThreadDetailBody(
     selectedThreadKey,
   ]);
   // A queued-run edit, question or approval owns the composer, and its send carries no fresh session.
-  const freshSessionAvailable =
+  const localCommandsAvailable =
     !props.draftMode &&
     props.canOperateThread &&
     props.queuedRunEdit === null &&
     props.activePendingApproval === null &&
     props.activePendingUserInput === null &&
-    props.selectedThread.latestRun != null &&
-    props.serverConfig?.environment.capabilities.freshContext === true;
+    props.selectedThread.latestRun != null;
+  const freshSessionAvailable =
+    localCommandsAvailable && props.serverConfig?.environment.capabilities.freshContext === true;
   const hasCompactableConversation =
     selectedThreadFeed.some(
       (entry) =>
@@ -1951,6 +1957,7 @@ function ThreadDetailBody(
                         hasCompactableConversation={
                           hasCompactableConversation && !props.isCompacting
                         }
+                        onForkLatest={localCommandsAvailable ? props.onForkLatest : undefined}
                         {...(freshSessionAvailable
                           ? {
                               onFreshSession: () => setFreshSessionPending(selectedThreadKey, true),

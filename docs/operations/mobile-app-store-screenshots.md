@@ -63,8 +63,8 @@ multiplies the run by six; only the native build is shared.
 
 The default matrix is:
 
-| Output folder                           | Capture target                 | Upload dimensions | Store slot                                |
-| --------------------------------------- | ------------------------------ | ----------------- | ----------------------------------------- |
+| Output folder                          | Capture target                 | Upload dimensions | Store slot                                |
+| -------------------------------------- | ------------------------------ | ----------------- | ----------------------------------------- |
 | `apple/iphone-6.9/dark/f4code/`        | disposable iPhone 17 Pro Max   | 1320×2868         | App Store Connect iPhone 6.9-inch         |
 | `apple/iphone-6.5/dark/f4code/`        | disposable iPhone 14 Plus      | 1284×2778         | App Store Connect iPhone 6.5-inch         |
 | `apple/iphone-duo-closed/dark/f4code/` | iPhone Duo, folded portrait    | 1398×2034         | App Store Connect iPhone Duo              |
@@ -123,9 +123,8 @@ appearance settings can never drift apart.
 Run the `Mobile Showcase Screenshots` workflow from GitHub's Actions tab, choose `all`, `ios`, or
 `android`, select `light`, `dark`, or `both`, and pick a palette (or `all`, which raises each job's
 timeout from 60 to 300 minutes). The default dispatch captures both appearances of the `f4code`
-palette and runs iOS and Android concurrently: iPhone and iPad capture on a
-12-vCPU Blacksmith macOS runner, while Android phone, 7-inch tablet, and 10-inch tablet capture on a
-16-vCPU Blacksmith Linux runner with a KVM-accelerated x86_64 emulator.
+palette. The macOS job captures iPhone and iPad screenshots. The Linux job uses a
+KVM-accelerated x86_64 emulator for Android phones and tablets.
 
 Every job uploads its PNGs even when capture fails, which makes partial runs useful for diagnosis.
 The separate validation step is success-gated: it runs before upload only when capture succeeds. If

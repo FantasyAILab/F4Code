@@ -1,11 +1,6 @@
 import { scopeProjectRef } from "@f4code/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@f4code/client-runtime/state/shell";
-import type {
-  EnvironmentId,
-  ModelSelection,
-  ProjectId,
-  ScopedProjectRef,
-} from "@f4code/contracts";
+import type { EnvironmentId, ModelSelection, ProjectId, ScopedProjectRef } from "@f4code/contracts";
 import type { ComposerThreadDraftState, DraftThreadEnvMode } from "../composerDraftStore";
 
 type ComposerModelSelectionState = Pick<

@@ -1,4 +1,4 @@
-import { useCloudAuth as useAuth } from "../cloud/managedAuth";
+import { getCloudAuth as useAuth } from "../cloud/managedAuth";
 import type { EnvironmentId } from "@f4code/contracts";
 import { Link } from "@tanstack/react-router";
 import { T } from "gt-react";
@@ -11,8 +11,8 @@ import { isElectron } from "../env";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { useRelayEnvironmentDiscovery } from "../state/environments";
 import { InstallF4Commands } from "./InstallF4Commands";
-import { retryClerkLoad, useClerkLoadFailed } from "./clerk/clerkLoadFailure";
-import { useF4ConnectAuthPrompt } from "./clerk/useF4ConnectAuthPrompt";
+import { retryClerkLoad, isClerkLoadFailed } from "./clerk/clerkLoadFailure";
+import { getF4ConnectAuthPrompt } from "./clerk/useF4ConnectAuthPrompt";
 import { CloudEnvironmentConnectRows } from "./cloud/CloudEnvironmentConnectList";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
@@ -69,8 +69,8 @@ export function HostedEmptyState() {
 
 function F4ConnectSteps() {
   const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
-  const loadFailed = useClerkLoadFailed();
-  const { openAuthPrompt } = useF4ConnectAuthPrompt();
+  const loadFailed = isClerkLoadFailed();
+  const { openAuthPrompt } = getF4ConnectAuthPrompt();
   // Adding the first computer unmounts this screen. Wait for all health checks
   // so every compatible registration is queued before that happens.
   const [autoAddedComputers] = useState(() => new Set<EnvironmentId>());

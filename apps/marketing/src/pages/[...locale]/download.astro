@@ -5,7 +5,7 @@ import iconStable from "../../assets/icon.webp";
 import iconNightly from "../../assets/icon-nightly.webp";
 import Layout from "../../layouts/Layout.astro";
 import { RELEASES_URL } from "../../lib/releases";
-import { ANDROID_PLAY_STORE_URL, IOS_APP_STORE_URL } from "../../lib/site";
+import { GITHUB_REPOSITORY_URL, MOBILE_INSTALL_URL, SOURCE_INSTALL_URL } from "../../lib/site";
 import { breadcrumbJsonLd, softwareJsonLd } from "../../lib/seo";
 import { messagesFor } from "../../i18n";
 import { localeStaticPaths, localizedHref, templateParts } from "../../i18n/locales";
@@ -13,7 +13,7 @@ import { localeStaticPaths, localizedHref, templateParts } from "../../i18n/loca
 export const getStaticPaths = localeStaticPaths;
 
 const { locale } = Astro.props;
-const t = messagesFor(locale).download;
+const { download: t, home } = messagesFor(locale);
 
 const imageProps = {
   alt: "",
@@ -152,16 +152,16 @@ const imageProps = {
           <h2 class="platform-name">{t.mobile}</h2>
         </div>
         <div class="download-cards">
-          <a class="download-card" href={IOS_APP_STORE_URL} target="_blank" rel="noopener noreferrer">
+          <a class="download-card" href={MOBILE_INSTALL_URL} target="_blank" rel="noopener noreferrer">
             <span class="card-text">
               <span class="card-arch">{t.iphoneIpad}</span>
-              <span class="card-format">App Store</span>
+              <span class="card-format">{home.browseSource}</span>
             </span>
           </a>
-          <a class="download-card" href={ANDROID_PLAY_STORE_URL} target="_blank" rel="noopener noreferrer">
+          <a class="download-card" href={MOBILE_INSTALL_URL} target="_blank" rel="noopener noreferrer">
             <span class="card-text">
               <span class="card-arch">Android</span>
-              <span class="card-format">Google Play</span>
+              <span class="card-format">{home.browseSource}</span>
             </span>
           </a>
         </div>
@@ -172,13 +172,9 @@ const imageProps = {
           <svg class="platform-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7l5 5-5 5M12 17h7"/></svg>
           <h2 class="platform-name">{t.terminal}</h2>
         </div>
-        <code class="cli-line cli-line--stable">curl -fsSL https://f4code.dev/install.sh | sh</code>
-        <code class="cli-line cli-line--stable">irm https://f4code.dev/install.ps1 | iex</code>
-        <code class="cli-line cli-line--nightly">curl -fsSL https://f4code.dev/install.sh | F4CODE_CHANNEL=nightly sh</code>
-        <code class="cli-line cli-line--nightly">$env:F4CODE_CHANNEL="nightly"; irm https://f4code.dev/install.ps1 | iex</code>
-        <p class="cli-note">{t.tryOnce}</p>
-        <code class="cli-line cli-line--stable">npx f4@latest</code>
-        <code class="cli-line cli-line--nightly">npx f4@nightly</code>
+        <p class="cli-note"><a href={SOURCE_INSTALL_URL}>{home.browseSource}</a></p>
+        <code class="cli-line">git clone {GITHUB_REPOSITORY_URL}.git</code>
+        <code class="cli-line">cd f4code &amp;&amp; pnpm install &amp;&amp; pnpm dev</code>
       </section>
     </div>
 
@@ -195,6 +191,7 @@ const imageProps = {
 </Layout>
 
 <script>
+  import { SOURCE_INSTALL_URL } from "../../lib/site";
   import { fetchLatestRelease, RELEASES_URL, NIGHTLY_RELEASES_URL, type ReleaseChannel } from "../../lib/releases";
 
   const page = document.getElementById("download-page")!;
@@ -202,7 +199,7 @@ const imageProps = {
   const changelogLink = document.getElementById("changelog-link") as HTMLAnchorElement;
   const releasesPageLink = document.getElementById("releases-page-link") as HTMLAnchorElement;
   const tabs = page.querySelectorAll<HTMLButtonElement>(".channel-toggle button");
-  // Only release-asset links; mobile store cards have no data-asset and keep their href.
+  // Only release-asset links; mobile cards have no data-asset and keep their href.
   const cards = page.querySelectorAll<HTMLAnchorElement>("a[data-asset]");
 
   function readChannel(): ReleaseChannel {
@@ -242,7 +239,7 @@ const imageProps = {
       if (release.html_url) changelogLink.href = release.html_url;
       cards.forEach((card) => {
         const match = (release.assets ?? []).find((a) => a.name.endsWith(`-${card.dataset.asset}`));
-        card.href = match?.browser_download_url ?? fallback;
+        card.href = match?.browser_download_url ?? SOURCE_INSTALL_URL;
       });
     } catch {
       if (page.dataset.channel === channel) versionLabel.textContent = page.dataset.releasesFallback!;
@@ -447,15 +444,6 @@ const imageProps = {
 
   .download-page[data-channel="nightly"] .platform-section--mobile {
     display: none;
-  }
-
-  .cli-line--nightly,
-  .download-page[data-channel="nightly"] .cli-line--stable {
-    display: none;
-  }
-
-  .download-page[data-channel="nightly"] .cli-line--nightly {
-    display: block;
   }
 
   .platform-header {

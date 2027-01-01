@@ -17,7 +17,8 @@ interface ThreadFindBarProps {
   readonly matchCount: number;
   readonly counting?: boolean;
   readonly status: "loading" | "error" | null;
-  readonly onRetry: () => void;
+  readonly onRetry?: () => void;
+  readonly terminalPlacement?: "top" | "bottom";
   readonly activeIndex: number;
   /** Bumped by each user search or step; background refreshes keep it. */
   readonly navigationId: number;
@@ -35,6 +36,7 @@ export const THREAD_FIND_BAR_RESERVED_HEIGHT = 36 + THREAD_DETAILS_CARD_GAP;
 export function ThreadFindBar(props: ThreadFindBarProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const gt = useGT();
+  const title = props.terminalPlacement ? gt("Find in terminal") : gt("Find in thread");
 
   // oxlint-disable-next-line f4code/no-unreasoned-state-sync -- focuses and selects the input DOM node when the bar opens or a find shortcut fires
   useEffect(() => {
@@ -80,15 +82,18 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
 
   return (
     <div
-      data-thread-find-bar
-      className="absolute top-3 right-3 z-40 w-[min(var(--thread-details-panel-width),calc(100%-1.5rem))] transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none"
+      data-thread-find-bar={props.terminalPlacement ? undefined : true}
+      className={cn(
+        "absolute right-3 z-40 w-[min(var(--thread-details-panel-width),calc(100%-1.5rem))] transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none",
+        props.terminalPlacement === "bottom" ? "bottom-3" : "top-3",
+      )}
     >
       <InputGroup
         variant="popover"
         size="lg"
         onContextMenu={(event) => event.stopPropagation()}
         role="search"
-        aria-label={gt("Find in thread")}
+        aria-label={title}
         aria-busy={props.status === "loading" || props.counting === true}
         className="w-full"
       >
@@ -97,8 +102,8 @@ export function ThreadFindBar(props: ThreadFindBarProps) {
           type="search"
           size="sm"
           value={props.query}
-          aria-label={gt("Find in thread")}
-          placeholder={gt("Find in thread")}
+          aria-label={title}
+          placeholder={title}
           maxLength={200}
           spellCheck={false}
           autoComplete="off"

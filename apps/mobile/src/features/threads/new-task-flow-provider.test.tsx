@@ -35,7 +35,6 @@ const mocks = vi.hoisted(() => ({
   writeText: vi.fn(),
   serverConfig: vi.fn(),
   openScratch: vi.fn(),
-  prepareTriage: vi.fn(),
 }));
 vi.mock("../../state/atom-registry", () => ({
   appAtomRegistry: {
@@ -72,7 +71,6 @@ vi.mock("../../state/project-grouping", () => ({
 }));
 vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => mocks.openScratch }));
-vi.mock("../triage/usePrepareTriage", () => ({ usePrepareTriage: () => mocks.prepareTriage }));
 vi.mock("../../state/use-remote-environment-registry", () => ({
   useSavedRemoteConnections: () => ({ savedConnectionsById: {} }),
   useRemoteConnectionStatus: () => ({ connectedEnvironments: [] }),
@@ -388,11 +386,7 @@ it("uses cached repository capability and branch defaults while offline", async 
   expect(screen.current.selectedBranchName).toBe("main");
 });
 
-const playbookPrompt = (machine: string) =>
-  `Read [triage-playbook.md](/${machine}/triage-playbook.md) and follow it. `;
-
-/** A triage draft on machine one's No project home; machine two opens its own. */
-async function renderTriageDraft(screen: ReturnType<typeof setup>) {
+async function renderScratchDraft(screen: ReturnType<typeof setup>) {
   mocks.serverConfig.mockReturnValue({
     scratchWorkspaceRoot: "/a",
     providers: [],
@@ -400,22 +394,17 @@ async function renderTriageDraft(screen: ReturnType<typeof setup>) {
   });
   mocks.openScratch.mockResolvedValue({ _tag: "Success", value: screen.projects[2] });
   await screen.render(true);
-  act(() => screen.current.setPrompt(`${playbookPrompt("one")}It is slow.`));
+  act(() => screen.current.setPrompt("It is slow."));
 }
 
-it("takes a triage draft's session along when its machine changes", async () => {
+it("keeps an unsent draft when switching machines without a project", async () => {
   using screen = setup();
-  await renderTriageDraft(screen);
-  mocks.prepareTriage.mockResolvedValue({
-    _tag: "Success",
-    value: { prompt: playbookPrompt("two") },
-  });
-
+  await renderScratchDraft(screen);
   await act(async () => {
     await screen.current.switchEnvironment(EnvironmentId.make("two"));
   });
 
-  expect(screen.current.prompt).toBe(`${playbookPrompt("two")}It is slow.`);
+  expect(screen.current.prompt).toBe("It is slow.");
   expect(screen.current.selectedProject).toEqual(screen.projects[2]);
 });
 
@@ -435,12 +424,12 @@ it.each([
     },
   ],
 ] as const)(
-  "leaves a triage draft alone when %s while its new machine prepares",
+  "leaves a scratch draft alone when %s while its new machine prepares",
   async (_name, expectedProject, interrupt) => {
     using screen = setup();
-    await renderTriageDraft(screen);
+    await renderScratchDraft(screen);
     let finishPreparing!: (result: unknown) => void;
-    mocks.prepareTriage.mockReturnValue(
+    mocks.openScratch.mockReturnValue(
       new Promise((resolve) => {
         finishPreparing = resolve;
       }),
@@ -453,12 +442,12 @@ it.each([
     await act(async () => interrupt(screen.current, screen.projects[1]!));
     let switched = true;
     await act(async () => {
-      finishPreparing({ _tag: "Success", value: { prompt: playbookPrompt("two") } });
+      finishPreparing({ _tag: "Success", value: screen.projects[2] });
       switched = await switching;
     });
 
     expect(switched).toBe(false);
-    expect(screen.current.prompt).toBe(`${playbookPrompt("one")}It is slow.`);
+    expect(screen.current.prompt).toBe("It is slow.");
     expect(screen.current.selectedProject).toEqual(screen.projects[expectedProject]);
   },
 );

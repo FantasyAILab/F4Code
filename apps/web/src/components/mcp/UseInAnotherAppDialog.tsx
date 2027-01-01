@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@f4code/client-runtime/errors";
-import { useCloudAuth as useAuth } from "../../cloud/managedAuth";
+import { getCloudAuth as useAuth } from "../../cloud/managedAuth";
 import { useAtomValue } from "@effect/atom-react";
 import {
   managedCapabilityDenial,
@@ -53,7 +53,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { relayEnvironmentDiscovery } from "~/state/relay";
 import { useEnvironmentScope, useEnvironmentSessionState } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { useF4ConnectAuthPrompt } from "../clerk/useF4ConnectAuthPrompt";
+import { getF4ConnectAuthPrompt } from "../clerk/useF4ConnectAuthPrompt";
 import { CommandBlock } from "../CommandBlock";
 import { AccessOption, accessConfig } from "../auth/ConnectAgentSurface";
 import { useAccessEnvironment } from "../settings/useAccessEnvironment";
@@ -400,7 +400,7 @@ function GateScreen({
   const name = environment.label;
   const gt = useGT();
   const turnOnHere = useF4ConnectTurnOn(environment.environmentId);
-  const { openAuthPrompt } = useF4ConnectAuthPrompt();
+  const { openAuthPrompt } = getF4ConnectAuthPrompt();
   const retry = (onClick: () => void) => (
     <Button variant="outline" onClick={onClick}>
       <T>Check again</T>

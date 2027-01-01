@@ -376,7 +376,7 @@ it.effect("declining stores nothing, and a request is answered once", () =>
   ),
 );
 
-it.effect("traces and counts a saved answer without ever recording the value", () =>
+it.effect("traces a saved answer without recording its value or emitting a usage counter", () =>
   Effect.gen(function* () {
     const spans: Array<Tracer.NativeSpan> = [];
     const tracer = Tracer.make({
@@ -386,17 +386,6 @@ it.effect("traces and counts a saved answer without ever recording the value", (
         return span;
       },
     });
-    const counted = Metric.snapshot.pipe(
-      Effect.map((snapshots) => {
-        const found = snapshots.find(
-          (snapshot) =>
-            snapshot.id === "f4_secret_refs_consumed_total" &&
-            snapshot.attributes?.result === "used",
-        );
-        return found?.type === "Counter" ? Number(found.state.count) : 0;
-      }),
-    );
-    const before = yield* counted;
     yield* withService(({ service }) =>
       Effect.gen(function* () {
         yield* service.answer({
@@ -408,7 +397,9 @@ it.effect("traces and counts a saved answer without ever recording the value", (
         yield* service.consume({ ref, projectId });
       }),
     ).pipe(Effect.withTracer(tracer));
-    assert.equal((yield* counted) - before, 1);
+    assert.isFalse(
+      (yield* Metric.snapshot).some((metric) => metric.id === "f4_secret_refs_consumed_total"),
+    );
     const recorded = spans.flatMap((span) => [
       span.name,
       ...Array.from(span.attributes.values(), String),

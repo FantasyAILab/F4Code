@@ -113,6 +113,7 @@ export function buildComposerSlashCommandItems(
     readonly hasCompactableConversation?: boolean;
     readonly offersUsageLimits?: boolean;
     /** F4's `/clear` replaces the provider's, which would clear a session F4 still treats as live. */
+    readonly offersFork?: boolean;
     readonly offersFreshSession?: boolean;
     readonly offersSideChat?: boolean;
     readonly selectedProviderStatus: Pick<ServerProvider, "driver" | "slashCommands"> | null;
@@ -150,6 +151,15 @@ export function buildComposerSlashCommandItems(
       });
     }
   }
+  if (input.offersFork && "fork".includes(query)) {
+    items.push({
+      id: "cmd:fork",
+      type: "slash-command",
+      command: "fork",
+      label: "/fork",
+      description: resolve(msg("Fork from the last completed reply")),
+    });
+  }
   if (input.offersFreshSession && "clear".includes(query)) {
     items.push({
       id: "cmd:clear",
@@ -161,6 +171,7 @@ export function buildComposerSlashCommandItems(
   }
   for (const command of input.selectedProviderStatus?.slashCommands ?? []) {
     if (!command.name.toLowerCase().includes(query)) continue;
+    if (command.name === "fork") continue;
     if (command.name === "clear" && input.offersFreshSession) continue;
     if (command.name === "compact" && !input.hasCompactableConversation) continue;
     if (command.name === USAGE_LIMITS_COMMAND.name && input.offersUsageLimits && !input.hasThread) {
@@ -270,6 +281,7 @@ export function useComposerCommandMenu({
   onOpenModelPicker,
   modelOptions,
   modelProviders,
+  onForkLatest,
   onFreshSession,
   offersSideChat = false,
 }: {
@@ -297,6 +309,7 @@ export function useComposerCommandMenu({
   readonly modelOptions?: ReadonlyArray<ModelOption>;
   readonly modelProviders?: ReadonlyArray<ServerProvider>;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
+  readonly onForkLatest?: (() => void) | undefined;
   readonly onFreshSession?: () => void;
   readonly offersSideChat?: boolean;
 }) {
@@ -406,6 +419,7 @@ export function useComposerCommandMenu({
           hasThread,
           hasCompactableConversation,
           offersUsageLimits,
+          offersFork: onForkLatest !== undefined,
           offersFreshSession: onFreshSession !== undefined,
           offersSideChat,
           selectedProviderStatus: selectedProviderStatus
@@ -670,6 +684,10 @@ export function useComposerCommandMenu({
     };
     if (item.type === "slash-command" && item.command === "model") {
       clearTriggerThen(onOpenModelPicker);
+      return;
+    }
+    if (item.type === "slash-command" && item.command === "fork" && onForkLatest) {
+      clearTriggerThen(onForkLatest);
       return;
     }
     if (item.type === "slash-command" && item.command === "clear" && onFreshSession) {

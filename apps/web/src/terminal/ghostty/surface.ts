@@ -1,3 +1,7 @@
+import {
+  countThreadSearchOccurrences,
+  findThreadSearchOccurrences,
+} from "@f4code/shared/threadSearch";
 import { resolveEventKeys } from "@f4code/shared/keybindingMatching";
 import { isMacPlatform } from "../../lib/utils";
 import { SELECTION_MULTI_CLICK_INTERVAL_MS } from "../../lib/selectionActions";
@@ -588,6 +592,7 @@ export class GhosttyTerminalSurface {
   private resizeNotifyTimer: number | null = null;
   private originY = CONTENT_PADDING;
   private mountHeight = 0;
+  private search: ReturnType<GhosttyTerminalSurface["indexMatches"]> | null = null;
   private selectionEnd: { x: number; y: number } | null = null;
   private selectionAnchorScreen: { x: number; y: number } | null = null;
   private selectionMode: "cell" | "word" | "line" = "cell";
@@ -779,6 +784,7 @@ export class GhosttyTerminalSurface {
 
   write(data: string): void {
     if (this.disposed) return;
+    this.search = null;
     this.core.write(
       data,
       this.synchronizedRenderTimer === null
@@ -795,6 +801,7 @@ export class GhosttyTerminalSurface {
     if (this.disposed) return;
     this.cancelSynchronizedRenderTimer();
     this.lastMouseMotionData = null;
+    this.search = null;
     this.core.resetAndWrite(data);
     this.synchronizeMouseTrackingState();
     this.cursorOn = true;
@@ -950,6 +957,7 @@ export class GhosttyTerminalSurface {
     if (cols === this.cols && rows === this.rows) return false;
     this.cols = cols;
     this.rows = rows;
+    this.search = null;
     this.core.resize(cols, rows, this.metrics.width, this.metrics.height);
     this.forceFullRender = true;
     this.scrollbarDirty = true;
@@ -1057,6 +1065,60 @@ export class GhosttyTerminalSurface {
     // Selection highlights span rows Ghostty may not mark dirty for this change.
     this.forceFullRender = true;
     this.requestRender();
+  }
+
+  private indexMatches(query: string) {
+    const rows: Array<{ row: number; first: number; count: number }> = [];
+    let total = 0;
+    const all = this.core.selectAll();
+    if (all) {
+      // Physical rows keep screen coordinates stable across soft-wrapped lines.
+      const lines = this.core.selectionText({ unwrap: false }).split(/\r?\n/);
+      for (const [offset, line] of lines.entries()) {
+        const text = offset === 0 ? " ".repeat(all.start.x) + line : line;
+        const count = countThreadSearchOccurrences(text, query);
+        if (count > 0) rows.push({ row: all.start.y + offset, first: total, count });
+        total += count;
+      }
+    }
+    return { query, rows, total };
+  }
+
+  find(query: string, requestedIndex: number) {
+    const empty = { index: 0, total: 0, nearTop: false };
+    if (!query) {
+      this.search = null;
+      this.clearSelection();
+      return empty;
+    }
+    if (this.search?.query !== query) this.search = this.indexMatches(query);
+    const { total, rows } = this.search;
+    this.clearSelection();
+    if (!total) return empty;
+    const index = ((requestedIndex % total) + total) % total;
+    const match = rows.find((entry) => entry.first + entry.count > index)!;
+    const state = this.readScrollbarState();
+    if (state && (match.row < state.offset || match.row >= state.offset + state.len)) {
+      this.scrollViewport(match.row - state.offset - Math.floor(state.len / 2));
+    }
+    const point = this.core.screenPointToViewport(0, match.row);
+    if (!point) return empty;
+    // Screen columns are not string offsets for wide glyphs and combining characters.
+    this.snapshot = this.core.snapshot();
+    const row = this.snapshot.rowData[point.y];
+    if (!row) return empty;
+    const offset = findThreadSearchOccurrences(terminalRowText(row, false), query)[
+      index - match.first
+    ];
+    if (offset === undefined) return empty;
+    const start = terminalColumnAtOffset(row, offset);
+    const last = terminalColumnAtOffset(row, offset + query.length - 1);
+    const end = row.cells[last + 1]?.wide === GHOSTTY_CELL_WIDE.spacerTail ? last + 1 : last;
+    this.core.setSelection({ x: start, y: point.y }, { x: end, y: point.y });
+    this.selectionAnchorScreen = { x: start, y: match.row };
+    this.selectionEnd = { x: end, y: point.y };
+    this.options.onSelectionChange();
+    return { index, total, nearTop: point.y < 3 };
   }
 
   scrollToBottom(): void {

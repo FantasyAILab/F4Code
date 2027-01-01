@@ -2,6 +2,7 @@ import * as HostProcess from "@f4code/shared/HostProcess";
 import {
   CLI_RELEASE_BASE_URL_ENV,
   CLI_RELEASE_CHANNELS,
+  CLI_SOURCE_INSTALL_URL,
   cliReleaseIndexPageUrl,
   cliReleaseChannelOf,
   newestCliReleaseVersion,
@@ -543,7 +544,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
         new CliUpdateError({
           reason:
             mirror === undefined
-              ? `No release archive was published for f4@${targetVersion}.`
+              ? `No CLI archive was published for f4@${targetVersion} on this machine. Build from source at ${CLI_SOURCE_INSTALL_URL}`
               : `${mirror.organization}'s update mirror has no f4@${targetVersion} for this machine.`,
         }),
       ),

@@ -17,6 +17,10 @@ import * as Stream from "effect/Stream";
 import { vi } from "vite-plus/test";
 
 vi.mock("electron", () => ({}));
+vi.mock(import("../backend/DesktopBackendPool.ts"), async (original) => ({
+  ...(await original()),
+  recoverLocalBackend: Effect.void,
+}));
 vi.mock("../ipc/DesktopIpcHandlers.ts", () => ({
   installDesktopIpcHandlers: () => Effect.void,
 }));

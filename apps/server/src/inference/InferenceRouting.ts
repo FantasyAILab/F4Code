@@ -2,7 +2,6 @@ import type {
   InferenceApiProtocol,
   InferenceServerConfig,
   InferenceServerId,
-  ServerSettings,
   ThreadId,
 } from "@f4code/contracts";
 import * as SecretResolver from "@f4code/secret-provider-core/server/SecretResolver";
@@ -15,6 +14,7 @@ import * as Schema from "effect/Schema";
 
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as Settings from "../serverSettings.ts";
+import { isLoopbackInferenceUrl } from "./localInference.ts";
 import * as InferenceServerRegistry from "./InferenceServerRegistry.ts";
 
 const MAX_RESPONSE_AFFINITIES = 4_096;
@@ -106,10 +106,16 @@ const make = Effect.gen(function* () {
   const responses = yield* Ref.make(new Map<string, InferenceServerId>());
 
   const plan = Effect.fn("InferenceRouting.plan")(function* (request: RouteRequest) {
-    const settings = yield* settingsService.getSettings.pipe(
-      Effect.map((current) => current.inferenceServers),
-      Effect.orElseSucceed((): ServerSettings["inferenceServers"] => ({})),
-    );
+    const { inferenceServers: settings, localInferenceOnly } =
+      yield* settingsService.getSettings.pipe(
+        Effect.mapError(
+          () =>
+            new InferenceRoutingError({
+              reason: "not_registered",
+              message: "Could not verify inference settings.",
+            }),
+        ),
+      );
     const snapshots = yield* registry.current;
     const snapshotOf = (id: InferenceServerId) =>
       snapshots.find((candidate) => candidate.id === id);
@@ -126,7 +132,12 @@ const make = Effect.gen(function* () {
         config !== undefined && (isPrimary || config.enabled)
           ? parseEndpoint(config.baseUrl)
           : undefined;
-      if (config === undefined || endpoint === undefined) return Option.none<RouteTarget>();
+      if (
+        config === undefined ||
+        endpoint === undefined ||
+        (localInferenceOnly && !isLoopbackInferenceUrl(endpoint))
+      )
+        return Option.none<RouteTarget>();
       const apiKey = yield* requireSettingsSecret(secrets, config.apiKey).pipe(
         Effect.map((value) => value.trim()),
         Effect.mapError(

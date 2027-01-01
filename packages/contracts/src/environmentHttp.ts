@@ -528,7 +528,7 @@ export type F4ConnectTroubleshootingSection = (typeof F4_CONNECT_TROUBLESHOOTING
 
 /** Clients, the CLI, and server logs link here as "More info". */
 export function f4ConnectTroubleshootingUrl(section: F4ConnectTroubleshootingSection): string {
-  return `https://github.com/pingdotgg/t3code/blob/main/docs/user/f4-connect-troubleshooting.md#${section}`;
+  return `https://github.com/melonlee/f4code/blob/main/docs/user/f4-connect-troubleshooting.md#${section}`;
 }
 
 const REACHABILITY_SECTION = {

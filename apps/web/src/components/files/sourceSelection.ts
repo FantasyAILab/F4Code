@@ -1,3 +1,29 @@
+import type { Range, TextDocument } from "@pierre/diffs/edit";
+
+export interface FileQuote {
+  readonly startLine: number;
+  readonly endLine: number;
+  readonly selectedText: string;
+}
+
+export function editorQuote(
+  document: Pick<TextDocument, "getText"> | undefined,
+  selections: readonly Range[] | undefined,
+): FileQuote | null {
+  if (!document || selections?.length !== 1) return null;
+  const { start, end } = selections[0]!;
+  if (start.line === end.line && start.character === end.character) return null;
+  const [first, last] =
+    start.line < end.line || (start.line === end.line && start.character < end.character)
+      ? [start, end]
+      : [end, start];
+  return {
+    startLine: first.line + 1,
+    endLine: last.line + (last.character === 0 ? 0 : 1),
+    selectedText: document.getText({ start: first, end: last }),
+  };
+}
+
 interface Point {
   readonly node: Node;
   readonly offset: number;
@@ -284,6 +310,19 @@ export class SourceSelection {
     this.#pressed = false;
     this.#clicking = false;
     this.#draw(root, mounted);
+  }
+
+  quote(root: ShadowRoot, text: string): FileQuote | null {
+    this.sync(root, text);
+    if (!this.#ends) return null;
+    const start = Math.min(this.#ends.anchor, this.#ends.focus);
+    const end = Math.max(this.#ends.anchor, this.#ends.focus);
+    if (start === end) return null;
+    return {
+      startLine: this.#lineAt(start) + 1,
+      endLine: this.#lineAt(end - 1) + 1,
+      selectedText: text.slice(start, end),
+    };
   }
 
   /** The text to copy when the browser's own copy would miss part of it, else `undefined`. */

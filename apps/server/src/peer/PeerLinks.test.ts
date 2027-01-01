@@ -523,7 +523,8 @@ it.effect("cancelling a descriptor probe aborts its request and leaves later res
       );
       const b = yield* servePeer(
         box,
-        Layer.merge(McpHttpServer.toolkitRegistration(ProbeToolkit, probeHandlers), holdDescriptor),
+        McpHttpServer.toolkitRegistration(ProbeToolkit, probeHandlers),
+        holdDescriptor,
       );
       const a = yield* makeA(laptop);
       const pairing = yield* b.auth.issuePairingCredential();
@@ -565,7 +566,8 @@ it.live("one dropped descriptor request does not list a live peer as unreachable
       );
       const b = yield* servePeer(
         box,
-        Layer.merge(McpHttpServer.toolkitRegistration(ProbeToolkit, probeHandlers), dropOnce),
+        McpHttpServer.toolkitRegistration(ProbeToolkit, probeHandlers),
+        dropOnce,
       );
       const a = yield* makeA(laptop);
       const pairing = yield* b.auth.issuePairingCredential();
@@ -573,6 +575,7 @@ it.live("one dropped descriptor request does not list a live peer as unreachable
 
       yield* Ref.set(dropNext, true);
       expect((yield* a.links.list).map((link) => link.status)).toEqual(["reachable"]);
+      expect(yield* Ref.get(dropNext)).toBe(false);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

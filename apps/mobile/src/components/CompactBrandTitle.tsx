@@ -1,17 +1,17 @@
 import { NATIVE_WORKSPACE_COLUMNS_SUPPORTED } from "../native/NativeWorkspaceColumns";
+import { Image } from "expo-image";
 import Constants from "expo-constants";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { Platform, View } from "react-native";
 
 import { AppText as Text } from "./ui/AppText";
-import { F4Wordmark } from "./F4Wordmark";
+import { F4_CODE_BRAND_MARK_SOURCE } from "./brandAssets";
 import { IPAD_HOME_TITLE_OFFSET } from "../lib/layoutMetrics";
 import { resolveMobileStageLabel } from "../lib/mobileBranding";
 import { useAndroidControlSizing } from "./ui/useAndroidControlSizing";
 
 const BRAND_MAX_FONT_SCALE = 1.4;
-const WORDMARK_SUFFIX = "Code";
 
 export function brandTitleOffset(): number {
   if (Platform.OS !== "ios") return 0;
@@ -52,7 +52,10 @@ export function CompactBrandTitle(
         props.fit && { flexShrink: 0 },
       ]}
     >
-      <F4Wordmark colorClassName="accent-icon" height={Math.round(15 * scale)} />
+      <Image
+        source={F4_CODE_BRAND_MARK_SOURCE}
+        style={{ width: 26 * scale, height: 26 * scale, borderRadius: 6 * scale }}
+      />
       {/* A logo beside a fixed-size wordmark: it may grow with Dynamic Type, not crowd the bar. */}
       <Text
         allowFontScaling={props.allowFontScaling}
@@ -60,7 +63,7 @@ export function CompactBrandTitle(
         className="font-f4-medium text-foreground-muted"
         style={{ fontSize: 21 * scale, letterSpacing: -0.5 * scale }}
       >
-        {WORDMARK_SUFFIX}
+        F4code
       </Text>
       {showStage ? (
         <View

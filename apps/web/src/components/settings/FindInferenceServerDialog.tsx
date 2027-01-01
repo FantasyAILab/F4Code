@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import type {
   EnvironmentId,
   InferenceDiscoveredServer,
@@ -28,7 +29,7 @@ import { repairCandidates } from "./localModelSetup.logic";
 type Search =
   | { readonly status: "searching" }
   | { readonly status: "done"; readonly servers: ReadonlyArray<InferenceDiscoveredServer> }
-  | { readonly status: "failed"; readonly message: string };
+  | { readonly status: "failed"; readonly message: string | null };
 
 function hostOf(baseUrl: string): string | undefined {
   try {
@@ -60,6 +61,7 @@ export function FindInferenceServerDialog({
   readonly onChangeAddress: () => void;
   readonly onClose: () => void;
 }) {
+  const gt = useGT();
   const saveSettings = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
   const refresh = useAtomCommand(serverEnvironment.refreshInferenceServers, {
     reportFailure: false,
@@ -83,7 +85,7 @@ export function FindInferenceServerDialog({
         const error = squashAtomCommandFailure(result);
         setSearch({
           status: "failed",
-          message: error instanceof Error ? error.message : "The search failed.",
+          message: error instanceof Error ? error.message : null,
         });
         return;
       }
@@ -110,8 +112,8 @@ export function FindInferenceServerDialog({
       const error = squashAtomCommandFailure(saved);
       toastManager.add({
         type: "error",
-        title: `${name} was not moved`,
-        description: error instanceof Error ? error.message : "The settings update failed.",
+        title: gt("{name} was not moved", { name }),
+        description: error instanceof Error ? error.message : gt("The settings update failed."),
       });
       return;
     }
@@ -124,12 +126,12 @@ export function FindInferenceServerDialog({
       type: snapshot?.status === "ready" ? "success" : "warning",
       title:
         snapshot?.status === "ready"
-          ? `${name} now uses ${baseUrl}`
-          : `${name} moved to ${baseUrl}, but is not ready`,
+          ? gt("{name} now uses {baseUrl}", { name, baseUrl })
+          : gt("{name} moved to {baseUrl}, but is not ready", { name, baseUrl }),
       description:
         snapshot?.status === "ready"
-          ? "Threads already running keep the old address until their agent session restarts."
-          : (snapshot?.message ?? "Check its address in Settings, Inference."),
+          ? gt("Threads already running keep the old address until their agent session restarts.")
+          : (snapshot?.message ?? gt("Check its address in Settings, Inference.")),
     });
     onClose();
   };
@@ -143,24 +145,28 @@ export function FindInferenceServerDialog({
     >
       <DialogPopup className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Find {name}</DialogTitle>
+          <DialogTitle>{gt("Find {name}", { name })}</DialogTitle>
           <DialogDescription>
-            {name} does not answer at {config.baseUrl}. Looking for model servers on{" "}
-            {host ?? "its host"} that it may have moved to.
+            {gt(
+              "{name} does not answer at {address}. Looking for model servers on {host} that it may have moved to.",
+              { name, address: config.baseUrl, host: host ?? gt("its host") },
+            )}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
           {search.status === "searching" ? (
             <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
               <Spinner className="size-4" />
-              Searching {host ?? "its host"}…
+              {gt("Searching {host}…", { host: host ?? gt("its host") })}
             </p>
           ) : search.status === "failed" ? (
-            <p className="text-sm text-destructive">{search.message}</p>
+            <p className="text-sm text-destructive">{search.message ?? gt("The search failed.")}</p>
           ) : candidates.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              Nothing else answered on {host ?? "its host"}. If you know where it moved, change its
-              address.
+              {gt(
+                "Nothing else answered on {host}. If you know where it moved, change its address.",
+                { host: host ?? gt("its host") },
+              )}
             </p>
           ) : (
             <ul className="grid gap-2">
@@ -172,15 +178,15 @@ export function FindInferenceServerDialog({
                   <div className="grid min-w-0 gap-0.5">
                     <span className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
                       {server.baseUrl}
-                      {sameModel ? <Badge variant="success">Same model</Badge> : null}
+                      {sameModel ? <Badge variant="success">{gt("Same model")}</Badge> : null}
                       {server.status === "needs-key" ? (
-                        <Badge variant="outline">Uses {name}'s key</Badge>
+                        <Badge variant="outline">{gt("Uses {name}'s key", { name })}</Badge>
                       ) : null}
                     </span>
                     <span className="truncate text-xs text-muted-foreground">
                       {[server.engine, ...server.models.map((model) => model.id)]
                         .filter(Boolean)
-                        .join(" · ") || "Lists its models only with a key"}
+                        .join(" · ") || gt("Lists its models only with a key")}
                     </span>
                   </div>
                   <Button
@@ -190,7 +196,7 @@ export function FindInferenceServerDialog({
                     onClick={() => void move(server.baseUrl)}
                   >
                     {moving === server.baseUrl ? <Spinner className="size-3.5" /> : null}
-                    Use this address
+                    {gt("Use this address")}
                   </Button>
                 </li>
               ))}
@@ -199,10 +205,10 @@ export function FindInferenceServerDialog({
         </DialogPanel>
         <DialogFooter variant="bare">
           <Button variant="outline" disabled={moving !== null} onClick={onChangeAddress}>
-            Change address
+            {gt("Change address")}
           </Button>
           <Button variant="ghost" disabled={moving !== null} onClick={onClose}>
-            Cancel
+            {gt("Cancel")}
           </Button>
         </DialogFooter>
       </DialogPopup>

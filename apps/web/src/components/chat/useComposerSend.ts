@@ -1,7 +1,11 @@
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@f4code/client-runtime/errors";
 import { m } from "~/i18n/messages";
-import { isClearComposerCommand, parseSideChatCommand } from "@f4code/shared/composerTrigger";
+import {
+  isClearComposerCommand,
+  isForkComposerCommand,
+  parseSideChatCommand,
+} from "@f4code/shared/composerTrigger";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, disarmFreshSession, readFreshSessionArm } from "./freshSessionArms";
 import {
@@ -58,7 +62,6 @@ import {
   collapseExpandedComposerCursor,
 } from "../../composer-logic";
 import { type ChatMessage, DEFAULT_INTERACTION_MODE } from "../../types";
-import { recordPromptSent } from "../GitHubStarPrompt";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { newMessageId, newThreadId } from "~/lib/utils";
@@ -239,6 +242,7 @@ interface ComposerSendInput {
   readonly panelAnimationDurationMs: number;
   readonly keepFullHistory: boolean;
   /** `/clear` can arm a fresh session on this thread. */
+  readonly onForkLatest?: (() => void) | undefined;
   readonly freshSessionAvailable: boolean;
   readonly resumeCompactionTokens: number | null;
   readonly usageLimitsKey: string | null;
@@ -332,6 +336,7 @@ export function useComposerSend(input: ComposerSendInput) {
     panelAnimationsActive,
     panelAnimationDurationMs,
     keepFullHistory,
+    onForkLatest,
     freshSessionAvailable,
     resumeCompactionTokens,
     usageLimitsKey,
@@ -813,6 +818,10 @@ export function useComposerSend(input: ComposerSendInput) {
     const promptForSend = withReplyReference(draftPrompt, replyTo);
     if (warnStrandedThreadContext(promptForSend, composerThreadContexts)) return;
     if (queuedRunEdit.isEditing) {
+      if (isForkComposerCommand(promptAtSend)) {
+        setThreadError(activeThread.id, m(msg("Use /fork on its own after an agent reply.")));
+        return;
+      }
       // A queued message stays in its thread, so saving `/side` would send it to main.
       if (!directAnnotation && parseSideChatCommand(promptAtSend)) {
         toastManager.add(
@@ -870,8 +879,17 @@ export function useComposerSend(input: ComposerSendInput) {
       composerThreadContexts.length === 0 &&
       composerEnvironmentContexts.length === 0 &&
       replyTo === null;
-    if (freshSessionAvailable && composerHoldsOnlyText && isClearComposerCommand(trimmed)) {
-      armFreshSession(routeThreadKey);
+    const fork = isForkComposerCommand(trimmed);
+    if (fork && (!onForkLatest || !composerHoldsOnlyText)) {
+      setThreadError(activeThread.id, m(msg("Use /fork on its own after an agent reply.")));
+      return;
+    }
+    if (
+      fork ||
+      (freshSessionAvailable && composerHoldsOnlyText && isClearComposerCommand(trimmed))
+    ) {
+      if (fork) onForkLatest?.();
+      else armFreshSession(routeThreadKey);
       clearComposerDraftContent(composerDraftTarget);
       if (currentRouteThreadKeyRef.current === routeThreadKey) {
         promptRef.current = "";
@@ -1593,7 +1611,6 @@ export function useComposerSend(input: ComposerSendInput) {
         ) {
           handleNewThreadInActiveProject();
         }
-        void recordPromptSent(environmentId);
       }
     }
 

@@ -5,7 +5,7 @@ F4code can run NoName, an agent harness that serves its own chat page and runs i
 ## Set up NoName
 
 1. Start NoName on the machine that runs the F4code server (`./start.sh` in its folder). For a machine you added over SSH, that is the remote machine.
-2. Restart F4code, or the machine's F4code server. It switches NoName on when the server answers, unless you turned NoName off there. Otherwise, enable NoName in **Settings → Providers** for that machine.
+2. Enable NoName in **Settings → Providers** for that machine.
 3. If NoName does not listen on port 8890 of that machine, set **Server URL**, such as `http://127.0.0.1:9000`.
 
 The provider shows an error until the server answers.

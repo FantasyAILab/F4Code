@@ -6,8 +6,13 @@ import {
   PortSchema,
 } from "@f4code/contracts";
 import { resolveWorktreeF4Home } from "@f4code/shared/devHome";
+import { CLI_SOURCE_INSTALL_URL } from "@f4code/shared/cliRelease";
 import * as HostProcess from "@f4code/shared/HostProcess";
-import { formatHostForUrl, isWildcardHost } from "@f4code/shared/hostClassification";
+import {
+  formatHostForUrl,
+  isPrivateNetworkHost,
+  isWildcardHost,
+} from "@f4code/shared/hostClassification";
 import { buildPairingAppLink } from "@f4code/shared/remote";
 import {
   buildTailscaleHttpsBaseUrl,
@@ -91,8 +96,17 @@ export class IncompatibleServerProtocolError extends Schema.TaggedError<Incompat
   override get message(): string {
     return [
       `The running F4code server (${this.serverVersion}) speaks orchestration protocol ${String(this.serverProtocolVersion)}, but this CLI speaks protocol ${String(ORCHESTRATION_PROTOCOL_VERSION)}.`,
-      `Pair with the matching CLI instead: \`${this.pairCommand}\`.`,
+      `Install the matching F4code CLI from ${CLI_SOURCE_INSTALL_URL} and run \`${this.pairCommand}\`.`,
     ].join("\n");
+  }
+}
+
+export class PairingOriginError extends Schema.TaggedError<PairingOriginError>()(
+  "PairingOriginError",
+  { reason: Schema.String },
+) {
+  override get message(): string {
+    return this.reason;
   }
 }
 
@@ -266,6 +280,45 @@ interface DiscoveredPairTarget {
   readonly state: PersistedServerRuntimeState;
   readonly descriptor: ExecutionEnvironmentDescriptor;
 }
+
+const verifyPairingOrigin = Effect.fn("pair.verifyPairingOrigin")(function* (
+  value: string,
+  target: DiscoveredPairTarget,
+) {
+  const url = URL.parse(value);
+  if (
+    !url ||
+    !/^https?:\/\/[^/?#@\s\\]+\/?$/iu.test(value) ||
+    isWildcardHost(url.hostname) ||
+    (url.protocol === "http:" &&
+      (!isPrivateNetworkHost(url.hostname) || target.state.origin.startsWith("https:")))
+  ) {
+    return yield* new PairingOriginError({
+      reason:
+        "Use a trusted HTTPS origin without a path, credentials, query or fragment. HTTP is only supported on private networks for HTTP servers.",
+    });
+  }
+
+  // Check the public route without sending a credential or following a redirect. Only a local
+  // operator can choose the origin; matching a public environment ID is not authentication.
+  const probe = yield* probeEnvironmentDescriptor(url.origin).pipe(
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error", credentials: "omit" }),
+    Effect.timeoutOption(PAIR_PROBE_TIMEOUT),
+  );
+  if (
+    Option.isNone(probe) ||
+    probe.value._tag !== "descriptor" ||
+    probe.value.descriptor.environmentId !== target.descriptor.environmentId ||
+    probe.value.descriptor.orchestrationProtocolVersion !==
+      target.descriptor.orchestrationProtocolVersion
+  ) {
+    return yield* new PairingOriginError({
+      reason:
+        "The specified origin did not answer directly as this F4code environment. Check the address and reverse proxy before pairing.",
+    });
+  }
+  return url.origin;
+});
 
 const discoverPairTarget = Effect.fn("pair.discoverPairTarget")(function* (
   explicitBaseDir: string | undefined,
@@ -516,6 +569,12 @@ const tailscaleServePortFlag = Flag.Int("tailscale-serve-port").pipe(
 
 export const pairCommand = Command.make("pair", {
   baseDir: baseDirFlag,
+  url: Flag.String("url").pipe(
+    Flag.withDescription(
+      "Use a trusted self-hosted origin that serves this environment, e.g. https://code.example.com.",
+    ),
+    Flag.optional,
+  ),
   scopes: authScopesFlag(AuthStandardClientScopes),
   ttl: ttlFlag,
   label: labelFlag,
@@ -530,6 +589,9 @@ export const pairCommand = Command.make("pair", {
       const cliLogLevel = yield* GlobalFlag.LogLevel;
       const logLevel = Option.getOrElse(cliLogLevel, () => "Warn" as const);
 
+      if (flags.tailscale && Option.isSome(flags.url)) {
+        return yield* new PairingOriginError({ reason: "Use either --url or --tailscale." });
+      }
       const explicitBaseDir = Option.getOrUndefined(flags.baseDir);
       const target = yield* discoverPairTarget(explicitBaseDir);
       // Each protocol keeps auth in its own database, so a token minted here
@@ -545,21 +607,29 @@ export const pairCommand = Command.make("pair", {
         return yield* new IncompatibleServerProtocolError({
           serverVersion: target.descriptor.serverVersion,
           serverProtocolVersion,
-          pairCommand: `npx f4@${target.descriptor.serverVersion} pair${baseDirArgs}`,
+          pairCommand: `f4 pair${baseDirArgs}`,
         });
       }
 
       const notes: Array<string> = [];
       let pairingBaseUrl: string;
-      if (flags.tailscale) {
-        // Serve stays on after this command exits, so refuse before turning it on.
+      if (flags.tailscale || Option.isSome(flags.url)) {
         const policy = yield* ManagedPolicy.ManagedPolicy.pipe(Effect.provide(ManagedPolicy.layer));
         if (!ManagedLimits.allowsRemoteClients(policy)) {
           return yield* ManagedLimits.refuseRemoteClients(
             policy,
-            "so Tailscale Serve cannot be turned on",
+            flags.tailscale
+              ? "so Tailscale Serve cannot be turned on"
+              : "so this environment cannot pair with a remote client",
           );
         }
+      }
+      if (Option.isSome(flags.url)) {
+        pairingBaseUrl = yield* verifyPairingOrigin(flags.url.value, target);
+        if (pairingBaseUrl.startsWith("http:")) {
+          notes.push("This address uses plain HTTP. Pair only over a trusted private network.");
+        }
+      } else if (flags.tailscale) {
         const resolved = yield* resolveTailscalePairingBase({
           target,
           servePort: flags.tailscaleServePort,
@@ -596,7 +666,7 @@ export const pairCommand = Command.make("pair", {
       yield* Console.log(
         formatPairOutput({
           serverLabel: target.descriptor.label,
-          origin: target.state.origin,
+          origin: Option.isSome(flags.url) ? pairingBaseUrl : target.state.origin,
           pairingUrl,
           token: issued.credential,
           expiresAt: issued.expiresAt,

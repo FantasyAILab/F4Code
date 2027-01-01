@@ -15,11 +15,18 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import { HttpClientRequest } from "effect/http";
 
 import { parseProcNetTcp } from "../preview/PortScanner.ts";
 import * as Settings from "../serverSettings.ts";
-import { PROTOCOL_PATHS, parseBaseUrl, readModelList } from "./InferenceServerRegistry.ts";
+import { inferenceHttpClient } from "./inferenceHttpClient.ts";
+import { isLoopbackInferenceUrl } from "./localInference.ts";
+import {
+  PROTOCOL_PATHS,
+  parseBaseUrl,
+  readModelList,
+  readOllamaCapabilities,
+} from "./InferenceServerRegistry.ts";
 
 export class InferenceDiscovery extends Context.Service<
   InferenceDiscovery,
@@ -75,9 +82,11 @@ export function discoveryCandidates(input: {
   readonly registered: ReadonlyArray<readonly [InferenceServerId, string]>;
   readonly listeningPorts: ReadonlyArray<number>;
   readonly hostname: string;
+  readonly localInferenceOnly?: boolean;
 }): ReadonlyArray<Candidate> {
   const candidates = new Map<string, Candidate>();
   const add = (base: string, registeredServerId?: InferenceServerId) => {
+    if (input.localInferenceOnly && !isLoopbackInferenceUrl(base)) return;
     const key = endpointKey(base, input.hostname);
     if (key === undefined) return;
     const existing = candidates.get(key);
@@ -148,7 +157,7 @@ const rank = (server: InferenceDiscoveredServer) =>
   (server.registeredServerId === undefined ? 0 : 1);
 
 export const make = Effect.gen(function* () {
-  const client = yield* HttpClient.HttpClient;
+  const client = yield* inferenceHttpClient;
   const fileSystem = yield* FileSystem.FileSystem;
   const settingsService = yield* Settings.ServerSettingsService;
 
@@ -172,8 +181,8 @@ export const make = Effect.gen(function* () {
 
   // Untraced: one per candidate port; the discover span covers them. Reading stops at the cap,
   // so an unrelated service answering with a large body cannot fill memory.
-  const get = Effect.fnUntraced(function* (url: string) {
-    return yield* client.execute(HttpClientRequest.get(url)).pipe(
+  const fetchMetadata = Effect.fnUntraced(function* (request: HttpClientRequest.HttpClientRequest) {
+    return yield* client.execute(request).pipe(
       Effect.flatMap((response) => {
         let read = 0;
         return response.stream.pipe(
@@ -215,7 +224,7 @@ export const make = Effect.gen(function* () {
   });
 
   const probe = Effect.fnUntraced(function* (candidate: Candidate) {
-    const listed = yield* get(`${candidate.base}/models`);
+    const listed = yield* fetchMetadata(HttpClientRequest.get(`${candidate.base}/models`));
     if (listed === undefined) return undefined;
     const common = {
       baseUrl: candidate.base,
@@ -235,6 +244,26 @@ export const make = Effect.gen(function* () {
         served(`${candidate.base}/${path}`).pipe(Effect.map((ok) => (ok ? [protocol] : []))),
       { concurrency: "unbounded" },
     ).pipe(Effect.map((found) => found.flat()));
+    // Limit discovery to one local metadata request. Registered servers enrich the full list.
+    const model = list.models[0];
+    if (
+      list.engine === "Ollama" &&
+      list.models.length === 1 &&
+      model &&
+      model.capabilities?.tools === undefined &&
+      isLoopbackInferenceUrl(candidate.base)
+    ) {
+      const response = yield* fetchMetadata(
+        HttpClientRequest.post(`${new URL(candidate.base).origin}/api/show`).pipe(
+          HttpClientRequest.bodyJsonUnsafe({ model: model.id }),
+        ),
+      );
+      if (response?.body && response.status >= 200 && response.status < 300) {
+        const tools = readOllamaCapabilities(response.body)?.tools;
+        if (tools !== undefined)
+          list.models[0] = { ...model, capabilities: { ...model.capabilities, tools } };
+      }
+    }
     return {
       ...common,
       status: "ready",
@@ -259,6 +288,7 @@ export const make = Effect.gen(function* () {
       ? yield* listeningPorts
       : { searched: false, ports: [] as ReadonlyArray<number> };
     const candidates = discoveryCandidates({
+      localInferenceOnly: Option.isNone(settings) || settings.value.localInferenceOnly === true,
       host: input.host,
       baseUrl: input.baseUrl,
       registered,

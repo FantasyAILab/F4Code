@@ -13,7 +13,12 @@ import * as Stream from "effect/Stream";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { BRAND_ASSET_PATHS, DEVELOPMENT_PUBLIC_ICON_OVERRIDES } from "./lib/brand-assets.ts";
+import sharp from "sharp";
+import {
+  BRAND_ASSET_PATHS,
+  DEVELOPMENT_PUBLIC_ICON_OVERRIDES,
+  resolveWebIconOverrides,
+} from "./lib/brand-assets.ts";
 import { encodePngIco, readPngDimensions, WINDOWS_ICON_SIZES } from "./lib/icon-export.ts";
 
 const DESIGN_GENERATION = 26;
@@ -189,7 +194,7 @@ export class IconExportEncodingError extends Schema.TaggedError<IconExportEncodi
   },
 ) {
   override get message(): string {
-    return `Failed to encode ICO renditions for the ${this.variant} icon.`;
+    return `Failed to encode renditions for the ${this.variant} icon.`;
   }
 }
 
@@ -547,6 +552,72 @@ const renderIcon = Effect.fn("iconExport.renderIcon")(function* (
   return buffer;
 });
 
+const renderProduction = Effect.fn("iconExport.renderProduction")(function* (
+  root: string,
+  variant: IconVariant,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const logo = yield* fs.readFile(path.join(root, "assets/prod/logo.svg"));
+  const small = yield* fs.readFile(path.join(root, "assets/prod/pilot-small.svg"));
+  const out = variant.outputs;
+  return yield* Effect.tryPromise({
+    try: async () => {
+      const results = new Map<string, Buffer>();
+      const render = async (size: number) => {
+        const compact = size <= 48;
+        const width = Math.round(size * (compact ? 0.96 : 0.86));
+        const pilot = await sharp(compact ? small : logo, { density: 180 })
+          .resize(width)
+          .png()
+          .toBuffer();
+        return sharp({ create: { width: size, height: size, channels: 3, background: "#fff3d9" } })
+          .composite([{ input: pilot }])
+          .removeAlpha()
+          .png()
+          .toBuffer();
+      };
+      const ios = await render(1024);
+      results.set(out.ios, ios);
+      results.set(out.universal, ios);
+      results.set(out.appleTouch, await render(180));
+      results.set(out.webIcon192, await render(192));
+      results.set(out.webIcon512, await render(512));
+      const icons = await Promise.all(
+        WINDOWS_ICON_SIZES.map(async (size) => ({ size, contents: await render(size) })),
+      );
+      for (const { size, contents } of icons) {
+        if (size === 16) results.set(out.favicon16, contents);
+        if (size === 32) results.set(out.favicon32, contents);
+      }
+      results.set(out.faviconIco, encodePngIco(icons.filter(({ size }) => size <= 32)));
+      results.set(out.windowsIco, encodePngIco(icons));
+      const mask = Buffer.from(
+        '<svg width="824" height="824" xmlns="http://www.w3.org/2000/svg"><rect width="824" height="824" rx="185"/></svg>',
+      );
+      const tile = await sharp(ios)
+        .resize(824)
+        .composite([{ input: mask, blend: "dest-in" }])
+        .png()
+        .toBuffer();
+      results.set(
+        out.macos,
+        await sharp(tile)
+          .extend({ top: 100, bottom: 100, left: 100, right: 100, background: "transparent" })
+          .png()
+          .toBuffer(),
+      );
+      results.set(
+        "apps/marketing/src/assets/icon.webp",
+        await sharp(tile).resize(256).webp({ lossless: true }).toBuffer(),
+      );
+      results.set(path.join(variant.source, "Assets/text.svg"), Buffer.from(logo));
+      return results;
+    },
+    catch: (cause) => new IconExportEncodingError({ variant: variant.label, cause }),
+  });
+});
+
 const renderVariant = Effect.fn("iconExport.renderVariant")(function* (
   toolPath: string,
   repositoryRoot: string,
@@ -699,10 +770,13 @@ const isCurrent = Effect.fn("iconExport.isCurrent")(function* (
   return Buffer.from(actual).equals(expected);
 });
 
-export const exportBrandIcons = Effect.fn("exportBrandIcons")(function* (checkOnly: boolean) {
+export const exportBrandIcons = Effect.fn("exportBrandIcons")(function* (
+  checkOnly: boolean,
+  productionOnly = false,
+) {
   const fs = yield* FileSystem.FileSystem;
   const repositoryRoot = yield* RepositoryRoot;
-  const tool = yield* resolveIconComposerTool();
+  const tool = productionOnly ? undefined : yield* resolveIconComposerTool();
   const temporaryDirectory = yield* fs
     .makeTempDirectoryScoped({
       prefix: "f4-icon-export-",
@@ -717,12 +791,19 @@ export const exportBrandIcons = Effect.fn("exportBrandIcons")(function* (checkOn
           }),
       ),
     );
-  yield* Console.log(
-    `Exporting icons with Icon Composer ${tool.version}, design generation ${DESIGN_GENERATION}.`,
-  );
+  if (tool)
+    yield* Console.log(
+      `Exporting icons with Icon Composer ${tool.version}, design generation ${DESIGN_GENERATION}.`,
+    );
 
   const generated = new Map<string, Buffer>();
   for (const variant of ICON_VARIANTS) {
+    if (variant.label === "production") {
+      for (const [name, data] of yield* renderProduction(repositoryRoot, variant))
+        generated.set(name, data);
+      continue;
+    }
+    if (!tool) continue;
     yield* Console.log(`Rendering ${variant.label} from ${variant.source}...`);
     const variantAssets = yield* renderVariant(
       tool.path,
@@ -735,11 +816,16 @@ export const exportBrandIcons = Effect.fn("exportBrandIcons")(function* (checkOn
     }
   }
 
-  for (const override of DEVELOPMENT_PUBLIC_ICON_OVERRIDES) {
+  const marketing = resolveWebIconOverrides("production", "apps/marketing/public").filter(
+    ({ targetRelativePath }) => !targetRelativePath.includes("/icon-"),
+  );
+  for (const override of productionOnly
+    ? marketing
+    : [...marketing, ...DEVELOPMENT_PUBLIC_ICON_OVERRIDES]) {
     const sourceContents = generated.get(override.sourceRelativePath);
     if (sourceContents === undefined) {
       return yield* Effect.die(
-        new Error(`Generated development web icon is missing: ${override.sourceRelativePath}`),
+        new Error(`Generated web icon is missing: ${override.sourceRelativePath}`),
       );
     }
     generated.set(override.targetRelativePath, sourceContents);
@@ -772,17 +858,17 @@ export const exportBrandIcons = Effect.fn("exportBrandIcons")(function* (checkOn
 export const exportBrandIconsCommand = Command.make(
   "export-brand-icons",
   {
+    production: Flag.Boolean("production").pipe(
+      Flag.withDescription("Only export production icons, without Icon Composer."),
+      Flag.withDefault(false),
+    ),
     check: Flag.Boolean("check").pipe(
       Flag.withDescription("Verify generated icon assets without modifying files."),
       Flag.withDefault(false),
     ),
   },
-  ({ check }) => exportBrandIcons(check).pipe(Effect.scoped),
-).pipe(
-  Command.withDescription(
-    "Export development, preview, and production assets from Icon Composer projects.",
-  ),
-);
+  ({ check, production }) => exportBrandIcons(check, production).pipe(Effect.scoped),
+).pipe(Command.withDescription("Export development, preview, and production brand assets."));
 
 if (import.meta.main) {
   Command.run(exportBrandIconsCommand, { version: "0.0.0" }).pipe(

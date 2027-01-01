@@ -53,7 +53,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       const resolvedCwd = NodeFS.realpathSync.native(cwd);
 
       expect(identity).not.toBeNull();
-      expect(identity?.canonicalKey).toBe("github.com/f4code/f4code");
+      expect(identity?.canonicalKey).toBe("github.com/f4tools/f4code");
       expect(normalizeResolvedPath(resolvedIdentityRoot)).toBe(normalizeResolvedPath(resolvedCwd));
       expect(identity?.displayName).toBe("F4Tools/f4code");
       expect(identity?.provider).toBe("github");
@@ -76,7 +76,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
       const identity = yield* resolver.resolve(cwd);
 
-      expect(identity?.canonicalKey).toBe("github.com/f4code/f4code");
+      expect(identity?.canonicalKey).toBe("github.com/f4tools/f4code");
       expect(identity?.provider).toBe("github");
       expect(identity?.displayName).toBe("F4Tools/f4code");
     }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
@@ -145,7 +145,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
       const identity = yield* resolver.resolve(cwd);
 
-      expect(identity?.canonicalKey).toBe("github.com/f4code/f4code");
+      expect(identity?.canonicalKey).toBe("github.com/f4tools/f4code");
       expect(identity?.provider).toBe("github");
       expect(identity?.displayName).toBe("F4Tools/f4code");
       expect(identity?.locator).toEqual({
@@ -163,7 +163,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
 
       const shorthandIdentity = yield* resolver.resolve(shorthandCwd);
 
-      expect(shorthandIdentity?.canonicalKey).toBe("github.com/f4code/f4code");
+      expect(shorthandIdentity?.canonicalKey).toBe("github.com/f4tools/f4code");
       expect(shorthandIdentity?.provider).toBe("github");
       expect(shorthandIdentity?.locator.remoteUrl).toBe("https://github.com/F4Tools/f4code.git");
     }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
@@ -211,7 +211,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
 
       const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
       const identity = yield* resolver.resolve(cwd);
-      expect(identity?.canonicalKey).toBe("github.com/f4code/f4code");
+      expect(identity?.canonicalKey).toBe("github.com/f4tools/f4code");
       expect(identity?.locator.remoteUrl).toBe("git@github.com:F4Tools/f4code.git");
       expect(identity?.locator.remoteName).toBe("origin");
     }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
@@ -286,7 +286,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
         const resolvedRepoRoot = NodeFS.realpathSync.native(repoRoot);
 
         expect(identity).not.toBeNull();
-        expect(identity?.canonicalKey).toBe("github.com/f4code/f4code");
+        expect(identity?.canonicalKey).toBe("github.com/f4tools/f4code");
         expect(normalizeResolvedPath(resolvedIdentityRoot)).toBe(
           normalizeResolvedPath(resolvedRepoRoot),
         );
@@ -326,7 +326,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
 
         const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
         const checkoutIdentity = yield* resolver.resolve(checkout);
-        expect(checkoutIdentity?.canonicalKey).toBe("github.com/f4code/f4code");
+        expect(checkoutIdentity?.canonicalKey).toBe("github.com/f4tools/f4code");
         const resolvedBareGitDir = NodeFS.realpathSync.native(bareGitDir);
         const projectRoots = layout === "dot-bare" ? [root, bareGitDir] : [root];
 
@@ -411,7 +411,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
 
       const mixedIdentity = yield* resolver.resolve(mixedDir);
       expect(mixedIdentity?.locator.remoteName).toBe("mirror");
-      expect(mixedIdentity?.canonicalKey).toBe("github.com/f4code/f4code");
+      expect(mixedIdentity?.canonicalKey).toBe("github.com/f4tools/f4code");
     }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
   );
 
@@ -433,7 +433,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
         const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
         const initialIdentity = yield* resolver.resolve(cwd);
         expect(initialIdentity?.canonicalKey).toBe(
-          change === "add" ? "github.com/julius/f4code" : "github.com/f4code/previous",
+          change === "add" ? "github.com/julius/f4code" : "github.com/f4tools/previous",
         );
 
         yield* git(cwd, [
@@ -447,7 +447,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
 
         expect(identity).not.toBeNull();
         expect(identity?.locator.remoteName).toBe("upstream");
-        expect(identity?.canonicalKey).toBe("github.com/f4code/f4code");
+        expect(identity?.canonicalKey).toBe("github.com/f4tools/f4code");
         expect(identity?.displayName).toBe("F4Tools/f4code");
         expect(yield* resolver.resolve(cwd)).toEqual(identity);
       }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
@@ -467,7 +467,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
       const identity = yield* resolver.resolve(cwd);
 
-      expect(identity?.canonicalKey).toBe("github.com/f4code/f4code");
+      expect(identity?.canonicalKey).toBe("github.com/f4tools/f4code");
       expect(identity?.displayName).toBe("F4Tools/f4code");
       expect(identity?.origin).toEqual({
         canonicalKey: "github.com/julius/f4code-fork",
@@ -510,9 +510,9 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       yield* git(cwd, ["remote", "add", "fork", "https://github.com/julius/f4code-fork.git"]);
       yield* git(cwd, ["remote", "add", "main", "https://github.com/F4Tools/f4code.git"]);
       yield* git(cwd, ["remote", "add", "upstream", "https://github.com/other/f4code.git"]);
-      yield* git(cwd, ["config", "remote.fork.gh-resolved", "f4code/f4code"]);
+      yield* git(cwd, ["config", "remote.fork.gh-resolved", "f4tools/f4code"]);
       const parent = yield* resolveFresh();
-      expect(parent?.canonicalKey).toBe("github.com/f4code/f4code");
+      expect(parent?.canonicalKey).toBe("github.com/f4tools/f4code");
       expect(parent?.locator).toEqual({
         source: "git-remote",
         remoteName: "main",
@@ -580,7 +580,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       const identity = yield* resolver.resolve(cwd);
 
       expect(identity).not.toBeNull();
-      expect(identity?.canonicalKey).toBe("gitlab.com/f4code/platform/f4code");
+      expect(identity?.canonicalKey).toBe("gitlab.com/f4tools/platform/f4code");
       expect(identity?.displayName).toBe("F4Tools/platform/f4code");
       expect(identity?.owner).toBe("F4Tools");
       expect(identity?.name).toBe("f4code");

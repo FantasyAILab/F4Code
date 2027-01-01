@@ -1,4 +1,4 @@
-import { useCloudAuth as useAuth } from "../../cloud/managedAuth";
+import { getCloudAuth as useAuth } from "../../cloud/managedAuth";
 import { useAtomValue } from "@effect/atom-react";
 import type {
   AgentSessionProjectCandidate,
@@ -47,10 +47,9 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
 import { useCloudLinkState } from "../../cloud/cloudLinkState";
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
-import { PRIVACY_POLICY_URL } from "../../legalLinks";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
-import { retryClerkLoad, useClerkLoadFailed } from "../clerk/clerkLoadFailure";
-import { useF4ConnectAuthPrompt } from "../clerk/useF4ConnectAuthPrompt";
+import { retryClerkLoad, isClerkLoadFailed } from "../clerk/clerkLoadFailure";
+import { getF4ConnectAuthPrompt } from "../clerk/useF4ConnectAuthPrompt";
 import { completeOnboarding } from "../../onboarding/firstRun";
 import {
   groupOnboardingProjects,
@@ -1019,8 +1018,8 @@ function PhoneStep({ step, children }: { readonly step: number; readonly childre
 function PhoneConnectLink({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const { isLoaded, isSignedIn, userId } = useAuth({ treatPendingAsSignedOut: false });
   const gt = useGT();
-  const loadFailed = useClerkLoadFailed();
-  const { openAuthPrompt } = useF4ConnectAuthPrompt();
+  const loadFailed = isClerkLoadFailed();
+  const { openAuthPrompt } = getF4ConnectAuthPrompt();
   const linkState = useCloudLinkState(environmentId);
   const refreshLinkState = useEffectEvent(linkState.refresh);
   // The server rechecks the tunnel every 30 s; read its latest result while this panel is open.

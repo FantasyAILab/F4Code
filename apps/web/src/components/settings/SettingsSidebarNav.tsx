@@ -9,6 +9,8 @@ import {
 } from "react";
 import {
   ArchiveIcon,
+  ChevronDownIcon,
+  SlidersHorizontalIcon,
   FlaskConicalIcon,
   BotIcon,
   createLucideIcon,
@@ -149,6 +151,15 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const [activeResultIndex, setActiveResultIndex] = useState(0);
   const searchableItems = useAvailableSettingsSearchItems();
   const navGroups = settingsNavGroups(useHasSecretProvidersEnvironment());
+  const [advanced, setAdvanced] = useState<{ path: string; open: boolean } | null>(null);
+  const advancedOpen =
+    advanced?.path === activePath
+      ? advanced.open
+      : navGroups.some(
+          (group) =>
+            group.advanced &&
+            group.paths.some((path) => activePath === path || activePath.startsWith(`${path}/`)),
+        );
   const results = searchSettings(query, searchableItems, m);
   const isSearching = query.trim().length > 0;
   const hasResults = results.length > 0;
@@ -402,30 +413,59 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                       {/* The heading stays outside the group it names so NVDA does not read the name twice. */}
                       <div role="group" aria-labelledby={`settings-nav-group-${index}`}>
                         <SidebarMenu>
-                          {group.paths.map((to) => {
-                            const Icon = SETTINGS_SECTION_ICONS[to];
-                            const isActive = activePath === to || activePath.startsWith(`${to}/`);
-                            return (
-                              <SidebarMenuItem key={to}>
-                                <SidebarMenuButton
-                                  data-settings-section={to}
-                                  aria-current={isActive ? "page" : undefined}
-                                  isActive={isActive}
-                                  onClick={() => handleSectionClick(to)}
+                          {group.advanced ? (
+                            <SidebarMenuItem>
+                              <SidebarMenuButton
+                                data-settings-section="advanced"
+                                aria-expanded={advancedOpen}
+                                onClick={() =>
+                                  setAdvanced({ path: activePath, open: !advancedOpen })
+                                }
+                              >
+                                <SlidersHorizontalIcon />
+                                <span
+                                  className={cn("truncate", !compactSearchOpen && "max-md:sr-only")}
                                 >
-                                  <Icon />
-                                  <span
-                                    className={cn(
-                                      "truncate",
-                                      !compactSearchOpen && "max-md:sr-only",
-                                    )}
-                                  >
-                                    {m(SETTINGS_NAV_LABELS[to])}
-                                  </span>
-                                </SidebarMenuButton>
-                              </SidebarMenuItem>
-                            );
-                          })}
+                                  {m(group.heading)}
+                                </span>
+                                <ChevronDownIcon
+                                  aria-hidden
+                                  className={cn(
+                                    "ml-auto",
+                                    !advancedOpen && "-rotate-90",
+                                    !compactSearchOpen && "max-md:hidden",
+                                  )}
+                                />
+                              </SidebarMenuButton>
+                            </SidebarMenuItem>
+                          ) : null}
+                          {group.advanced && !advancedOpen
+                            ? null
+                            : group.paths.map((to) => {
+                                const Icon = SETTINGS_SECTION_ICONS[to];
+                                const isActive =
+                                  activePath === to || activePath.startsWith(`${to}/`);
+                                return (
+                                  <SidebarMenuItem key={to}>
+                                    <SidebarMenuButton
+                                      data-settings-section={to}
+                                      aria-current={isActive ? "page" : undefined}
+                                      isActive={isActive}
+                                      onClick={() => handleSectionClick(to)}
+                                    >
+                                      <Icon />
+                                      <span
+                                        className={cn(
+                                          "truncate",
+                                          !compactSearchOpen && "max-md:sr-only",
+                                        )}
+                                      >
+                                        {m(SETTINGS_NAV_LABELS[to])}
+                                      </span>
+                                    </SidebarMenuButton>
+                                  </SidebarMenuItem>
+                                );
+                              })}
                         </SidebarMenu>
                       </div>
                     </div>

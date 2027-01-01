@@ -292,7 +292,7 @@ describe("DesktopLinuxUrlHandler", () => {
         environment: { desktopLauncherPath: Option.some("/opt/F4code/f4code") },
       });
 
-      assert.include(recorded.files[0]?.content, 'Exec="/opt/F4code/f4code" %U');
+      assert.include(recorded.files[0]?.content, "Exec=/opt/F4code/f4code %U");
     });
   });
 

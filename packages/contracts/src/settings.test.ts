@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
+import { AuthProvidersManageScope } from "./auth.ts";
 import { type CommandId, ProjectId } from "./baseSchemas.ts";
 import {
   ProviderDriverKind,
@@ -17,6 +18,7 @@ import {
   idleCompactionPatch,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   requiredScopesForProjectMutation,
+  requiredScopesForServerSettingsPatch,
   resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
@@ -42,6 +44,17 @@ const decodeClientServerSettingsPatch = Schema.decodeUnknownSync(ClientServerSet
 const encodeServerSettings = Schema.encodeSync(ServerSettings);
 const encodeServerSettingsPatch = Schema.encodeSync(ServerSettingsPatch);
 const decodeClaudeSettings = Schema.decodeUnknownSync(ClaudeSettings);
+
+it("distinguishes an older environment and requires provider management for both policy changes", () => {
+  expect(decodeServerSettings({}).localInferenceOnly).toBeUndefined();
+  for (const localInferenceOnly of [true, false]) {
+    const patch = decodeClientServerSettingsPatch({ localInferenceOnly });
+    expect(patch).toEqual({ localInferenceOnly });
+    expect(requiredScopesForServerSettingsPatch(patch)).toEqual([AuthProvidersManageScope]);
+    const settings = decodeServerSettings({ localInferenceOnly });
+    expect(encodeServerSettings(settings).localInferenceOnly).toBe(localInferenceOnly);
+  }
+});
 
 it("drops theme defaults from a client's settings patch", () => {
   expect(

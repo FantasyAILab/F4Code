@@ -27,6 +27,7 @@ function discover(
   input: Parameters<InferenceDiscovery.InferenceDiscovery["Service"]["discover"]>[0],
   routes: Readonly<Record<string, unknown>>,
   inferenceServers: Record<string, { baseUrl: string; apiKey: string; enabled: boolean }>,
+  localInferenceOnly = false,
 ) {
   const seen: Array<{ url: string; auth: string | undefined }> = [];
   const http = Layer.succeed(
@@ -60,7 +61,7 @@ function discover(
     return { result, seen };
   }).pipe(
     Effect.provide([
-      ServerSettings.layerTest({ inferenceServers }),
+      ServerSettings.layerTest({ inferenceServers, localInferenceOnly }),
       FileSystem.layerNoop({
         readFileString: (path) =>
           path === "/proc/net/tcp" ? Effect.succeed(PROC_NET_TCP) : missing.readFileString(path),
@@ -97,6 +98,28 @@ describe("InferenceDiscovery", () => {
       expect(seen.some((request) => request.url.includes(":22/"))).toBe(false);
       expect(seen.some((request) => request.url === "http://localhost:5432/v1/models")).toBe(true);
       expect(seen.every((request) => request.auth === undefined)).toBe(true);
+    }),
+  );
+
+  it.effect("checks the lone local Ollama model using only metadata and no saved key", () =>
+    Effect.gen(function* () {
+      const local = "http://localhost:11434";
+      const { result, seen } = yield* discover(
+        { baseUrl: "https://other.test/v1" },
+        {
+          [`${local}/v1/models`]: { data: [{ id: "llm", owned_by: "library" }] },
+          [`${local}/v1/chat/completions`]: 400,
+          [`${local}/api/show`]: { capabilities: ["completion", "tools"] },
+          "https://other.test/v1/models": glm,
+        },
+        { [rtx]: { baseUrl: "https://registered.test/v1", enabled: true, apiKey: "saved" } },
+        true,
+      );
+      expect(result.servers).toHaveLength(1);
+      expect(result.servers[0]?.models[0]?.capabilities?.tools).toBe(true);
+      expect(seen.every(({ url, auth }) => new URL(url).hostname === "localhost" && !auth)).toBe(
+        true,
+      );
     }),
   );
 

@@ -51,6 +51,7 @@ import * as McpProviderSessions from "@f4code/provider-core/server/McpProviderSe
 import type { McpProviderSessionConfig } from "@f4code/provider-core/server/mcpSession";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
+import { allowsInference } from "../inference/localInference.ts";
 import * as InferenceServerRegistry from "../inference/InferenceServerRegistry.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
@@ -1553,8 +1554,8 @@ export const layerWithOptions = (
           ([entry, releasedAt]) =>
             Option.match(entry, {
               onNone: () => Effect.void,
-              onSome: (entry) =>
-                Effect.gen(function* () {
+              onSome: Effect.fn("ProviderSessionManager.releaseLiveSessionEntry")(
+                function* (entry) {
                   const detachedThread =
                     input.detachedThreadId === undefined
                       ? {}
@@ -1611,7 +1612,8 @@ export const layerWithOptions = (
                   if (Option.isSome(closeExit) && Exit.isFailure(closeExit.value)) {
                     return yield* Effect.failCause(closeExit.value.cause);
                   }
-                }),
+                },
+              ),
             }),
           ([entry]) =>
             Option.match(entry, {
@@ -2535,11 +2537,64 @@ export const layerWithOptions = (
       ): ProviderAdapter.ProviderAdapterV2SessionRuntime => {
         const providerSessionId = runtime.providerSessionId;
         const subscribeEvents = makeEventSubscription(eventSubscribers);
+        // A live provider can still hold a cloud session from before the link or policy changed.
+        const checkInferenceRoute = Effect.fn("ProviderSessionManager.checkInferenceRoute")(
+          function* (
+            input: Pick<
+              ProviderAdapter.ProviderAdapterV2SteerInput,
+              "threadId" | "runId" | "providerThread" | "modelSelection"
+            >,
+          ) {
+            if (Option.isNone(serverSettings)) return;
+            const policy = yield* serverSettings.value.getSettings.pipe(Effect.option);
+            if (Option.isSome(policy) && !policy.value.localInferenceOnly) return;
+            const refused = new ProviderAdapter.ProviderAdapterTurnStartError({
+              driver: runtime.driver,
+              threadId: input.threadId,
+              providerThreadId: input.providerThread.id,
+              runId: input.runId,
+              refusedBeforePrompt: true,
+              cause:
+                "Local inference requires a matching gateway session. Restart the agent with a local model.",
+            });
+            if (Option.isNone(policy)) return yield* refused;
+            const settings = policy.value;
+            const instance = settings.providerInstances[runtime.instanceId];
+            const selection =
+              input.modelSelection ??
+              (yield* projectionStore.getThreadRecords(input.threadId, ["runs"]).pipe(
+                Effect.map(
+                  ({ runs }) => runs.find((run) => run.id === input.runId)?.modelSelection,
+                ),
+                Effect.mapError(() => refused),
+              ));
+            if (
+              !selection ||
+              selection.instanceId !== runtime.instanceId ||
+              !allowsInference(settings, selection) ||
+              instance?.driver !== runtime.driver ||
+              instance.inferenceServerId === undefined
+            )
+              return yield* refused;
+            const id = instance.inferenceServerId;
+            const config = settings.inferenceServers[id];
+            const held = yield* mcpSessions.read(input.threadId);
+            const live = (yield* Ref.get(sessions)).get(sessionKey(providerSessionId));
+            if (
+              config === undefined ||
+              held === undefined ||
+              live?.mcpCredentialIdByThread.get(input.threadId) !== held.providerSessionId ||
+              !(yield* routesToLink(held, { id, config }))
+            )
+              return yield* refused;
+          },
+        );
+
         // A start, continuation or compaction keeps the session busy until its turn.terminal.
         const busyTurn = <E>(
           input: Pick<
             ProviderAdapter.ProviderAdapterV2TurnInput,
-            "threadId" | "providerThread" | "runOrdinal" | "runId"
+            "threadId" | "providerThread" | "runOrdinal" | "runId" | "modelSelection"
           >,
           run: () => Effect.Effect<void, E>,
         ) =>
@@ -2551,6 +2606,7 @@ export const layerWithOptions = (
               providerInstanceId: runtime.instanceId,
             }),
           ).pipe(
+            Effect.andThen(checkInferenceRoute(input)),
             // Failed or stopped starts may omit turn.terminal; clear their turns so sessions can idle.
             Effect.andThen(
               holdThreadLoaded({
@@ -2754,6 +2810,7 @@ export const layerWithOptions = (
               }),
           steerTurn: (input) =>
             observeActivity(providerSessionId, touchActivity(providerSessionId)).pipe(
+              Effect.andThen(checkInferenceRoute(input)),
               Effect.andThen(runtime.steerTurn(input)),
             ),
           // A provider starved of memory can stop answering, so no caller may wait on it unbounded.

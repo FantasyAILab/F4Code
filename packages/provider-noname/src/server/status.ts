@@ -120,17 +120,3 @@ export const checkNoNameProviderStatus = Effect.fn("NoNameProvider.checkStatus")
     listed,
   );
 });
-
-/** Whether a NoName server answers at the default address, for switching NoName on where it runs. */
-export const noNameServerAnswers = Effect.fn("NoNameProvider.serverAnswers")(function* () {
-  const url = noNameServerUrl({ serverUrl: "" });
-  return yield* Effect.gen(function* () {
-    const client = yield* makeNoNameClient(url);
-    yield* client.health;
-    return true;
-  }).pipe(
-    Effect.timeout(PROBE_TIMEOUT),
-    Effect.provide(FetchHttpClient.layer),
-    Effect.orElseSucceed(() => false),
-  );
-});

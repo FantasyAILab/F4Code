@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { hasCloudPublicConfig } from "./publicConfig.ts";
+import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./publicConfig.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -13,7 +13,7 @@ describe("hasCloudPublicConfig", () => {
     vi.stubEnv("VITE_CLERK_JWT_TEMPLATE", "f4-relay");
     vi.stubEnv("VITE_F4CODE_RELAY_URL", "http://relay.example.test");
 
-    expect(hasCloudPublicConfig()).toBe(false);
+    expect(resolveCloudPublicConfig().relayUrl).toBeNull();
   });
 
   describe("browser origins", () => {
@@ -24,11 +24,11 @@ describe("hasCloudPublicConfig", () => {
     });
 
     it.each(["https://example.com", "https://nightly.app.example.com:443"])(
-      "enables production auth on the configured root and subdomains: %s",
+      "ignores legacy Clerk credentials even on the configured domain: %s",
       (origin) => {
         vi.stubGlobal("window", { location: new URL(origin) });
 
-        expect(hasCloudPublicConfig()).toBe(true);
+        expect(hasCloudPublicConfig()).toBe(false);
       },
     );
 
@@ -59,20 +59,20 @@ describe("hasCloudPublicConfig", () => {
       },
     );
 
-    it.each([
-      ["https://tenant.clerk.accounts.dev", true],
-      ["https://other.clerk.accounts.dev", false],
-    ])("keeps a provider hostname scoped to its own instance: %s", (origin, expected) => {
-      vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", `pk_live_${btoa("tenant.clerk.accounts.dev$")}`);
-      vi.stubGlobal("window", { location: new URL(origin) });
+    it.each(["https://tenant.clerk.accounts.dev", "https://other.clerk.accounts.dev"])(
+      "keeps legacy auth off on provider hosts: %s",
+      (origin) => {
+        vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", `pk_live_${btoa("tenant.clerk.accounts.dev$")}`);
+        vi.stubGlobal("window", { location: new URL(origin) });
 
-      expect(hasCloudPublicConfig()).toBe(expected);
-    });
+        expect(hasCloudPublicConfig()).toBe(false);
+      },
+    );
 
-    it("keeps production keys available in the Electron auth shell", () => {
+    it("keeps legacy auth off in the Electron shell", () => {
       vi.stubGlobal("window", { location: new URL("file:///app/index.html"), desktopBridge: {} });
 
-      expect(hasCloudPublicConfig()).toBe(true);
+      expect(hasCloudPublicConfig()).toBe(false);
     });
   });
 });

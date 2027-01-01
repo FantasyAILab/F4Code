@@ -14,7 +14,7 @@ describe("resolveF4McpToolPresentation", () => {
       for (const prefix of [
         "mcp__f4code__",
         "mcp__f4_code__",
-        "mcp__f4code__",
+        "mcp__f4-code__",
         "F4-code.",
         "f4code.",
         "f4code-direct.",

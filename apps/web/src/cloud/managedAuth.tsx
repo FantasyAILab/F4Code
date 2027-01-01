@@ -18,7 +18,7 @@ export function activateManagedRelayAuthentication(
 }
 
 /** Clerk has been removed from this fork; cloud auth is permanently signed out. */
-export function useCloudAuth(_options?: { readonly treatPendingAsSignedOut?: boolean }) {
+export function getCloudAuth(_options?: { readonly treatPendingAsSignedOut?: boolean }) {
   return {
     isLoaded: true as const,
     isSignedIn: false as const,
@@ -27,7 +27,7 @@ export function useCloudAuth(_options?: { readonly treatPendingAsSignedOut?: boo
   };
 }
 
-export function useCloudClient() {
+export function getCloudClient() {
   return {
     status: "ready" as const,
     session: null,

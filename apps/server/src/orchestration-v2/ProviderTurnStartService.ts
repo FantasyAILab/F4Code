@@ -1,3 +1,4 @@
+import { allowsInference } from "../inference/localInference.ts";
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@f4code/shared/model";
 import { projectComposerContextForProvider } from "@f4code/shared/composerContextReferences";
@@ -321,7 +322,6 @@ export const layer: Layer.Layer<
     const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
     const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
     const runtimePolicy = yield* RuntimePolicy.RuntimePolicyV2;
-    const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
     const serverSettings = yield* ServerSettings.ServerSettingsService;
     // Optional so orchestration test runtimes need no probe layer; the server always provides it.
     const inferenceServers = yield* Effect.serviceOption(
@@ -567,7 +567,7 @@ export const layer: Layer.Layer<
             } satisfies OrchestrationV2DomainEvent;
           }),
         );
-        const written = yield* eventSink.writeIfRunCurrent({
+        yield* eventSink.writeIfRunCurrent({
           threadId: run.threadId,
           runId,
           activeAttemptId: attempt.id,
@@ -595,6 +595,18 @@ export const layer: Layer.Layer<
         return;
       }
       captureStartingRun(run);
+      const policy = yield* serverSettings.getSettings;
+      if (
+        policy.localInferenceOnly &&
+        (run.providerInstanceId !== run.modelSelection.instanceId ||
+          !allowsInference(policy, run.modelSelection))
+      ) {
+        return yield* new ProviderTurnStartError({
+          runId,
+          cause:
+            "Local inference only is on. Select a model linked to a server on this machine in Settings → Inference.",
+        });
+      }
       const rootNode = projection.nodes.find((candidate) => candidate.id === run.rootNodeId);
       const attempt = projection.attempts.find((candidate) => candidate.id === run.activeAttemptId);
       const providerThread = projection.providerThreads.find(

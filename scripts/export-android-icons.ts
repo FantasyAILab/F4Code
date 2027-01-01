@@ -20,7 +20,7 @@ const WORDMARK_FRACTION = 0.48;
 const COMPOSER_CANVAS_PT = 1024;
 const SVG_DENSITY = 300;
 const OUTPUT_DIRECTORY = "apps/mobile/assets";
-const PRODUCTION_BACKGROUND_COLOR = "#000000";
+const PRODUCTION_BACKGROUND_COLOR = "#FFF3D9";
 
 export class AndroidIconRenderError extends Schema.TaggedError<AndroidIconRenderError>()(
   "AndroidIconRenderError",
@@ -87,13 +87,21 @@ const renderForeground = Effect.fn("androidIcons.renderForeground")(function* (
   repositoryRoot: string,
   size: number,
 ) {
-  const text = yield* readLayerSource(repositoryRoot, "prod", "text.svg");
+  const text = yield* readLayerSource(repositoryRoot, "dev", "text.svg");
   const paths = text.match(/<path[^>]*\/>/g) ?? [];
   return yield* rasterize(
     "foreground",
     canvasSvg(size, `<g transform="${wordmarkTransform(size)}">${paths.join("")}</g>`),
     size,
   );
+});
+
+const renderPilot = Effect.fn("androidIcons.renderPilot")(function* (
+  repositoryRoot: string,
+  size: number,
+) {
+  const svg = yield* readLayerSource(repositoryRoot, "prod", "text.svg");
+  return yield* rasterize("pilot", svg, Math.round(size * 0.56));
 });
 
 const renderDevelopmentBackground = Effect.fn("androidIcons.renderDevelopmentBackground")(
@@ -179,7 +187,10 @@ const renderSplashIcon = Effect.fn("androidIcons.renderSplashIcon")(function* (
   variant: IconVariant,
 ) {
   const background = yield* renderBackground(repositoryRoot, variant, SPLASH_CANVAS);
-  const foreground = yield* renderForeground(repositoryRoot, SPLASH_CANVAS);
+  const foreground = yield* (variant === "prod" ? renderPilot : renderForeground)(
+    repositoryRoot,
+    SPLASH_CANVAS,
+  );
   return yield* composite(`${variant}-splash`, background, [{ input: foreground }]);
 });
 
@@ -187,7 +198,30 @@ const exportAndroidIcons = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const repositoryRoot = path.resolve(import.meta.dirname, "..");
+  const pilot = yield* renderPilot(repositoryRoot, ADAPTIVE_CANVAS);
+  const mark = yield* fs.readFileString(
+    path.join(repositoryRoot, OUTPUT_DIRECTORY, "widget/F4Mark.svg"),
+  );
+  const monochrome = Effect.fn("androidIcons.monochrome")(function* (
+    canvas: number,
+    width: number,
+  ) {
+    const icon = yield* rasterize("monochrome", mark.replace("<path", '<path fill="white"'), width);
+    return yield* composite(
+      "monochrome",
+      yield* solidCanvas("transparent", canvas, "transparent"),
+      [{ input: icon }],
+    );
+  });
   const outputs = [
+    ["android-icon-mark.png", yield* monochrome(ADAPTIVE_CANVAS, 232)],
+    ["android-notification-icon.png", yield* monochrome(96, 88)],
+    [
+      "android-icon-foreground-prod.png",
+      yield* composite("pilot", yield* solidCanvas("transparent", ADAPTIVE_CANVAS, "transparent"), [
+        { input: pilot },
+      ]),
+    ],
     ["android-icon-foreground.png", yield* renderForeground(repositoryRoot, ADAPTIVE_CANVAS)],
     [
       "android-icon-background-dev.png",

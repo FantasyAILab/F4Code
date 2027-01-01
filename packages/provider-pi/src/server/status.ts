@@ -1,6 +1,5 @@
 import { resolveProviderProbeTimeoutMs } from "@f4code/provider-core/server/snapshotProbe";
 import {
-  ProviderDriverKind,
   type CustomModelSetting,
   type ServerProvider,
   type ServerProviderModel,

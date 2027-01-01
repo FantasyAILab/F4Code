@@ -150,6 +150,11 @@ describe("DesktopWslBackend", () => {
       yield* recordOwnershipFailure();
       const refusal = yield* backend.lastPreflightError;
       assert.include(Option.getOrThrow(refusal), "Another F4code server");
+      assert.include(
+        Option.getOrThrow(refusal),
+        "https://github.com/melonlee/f4code/blob/main/docs/user/install.md",
+      );
+      assert.notInclude(Option.getOrThrow(refusal), "npx f4");
       yield* backend.reconcile;
       assert.equal(startCount, 1);
       assert.deepEqual(yield* backend.lastPreflightError, refusal);

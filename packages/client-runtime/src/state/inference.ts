@@ -1,8 +1,9 @@
 import type { EnvironmentId, InferenceUsageWindow, ThreadId } from "@f4code/contracts";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import { Atom } from "effect/reactivity";
 
-import { sameThreadInferenceWait, threadInferenceWait } from "./inferenceActivity.ts";
+import { threadInferenceActivity } from "./inferenceActivity.ts";
 import { type AtomCommandResult, runAtomCommand } from "./runtime.ts";
 import type { createServerEnvironmentAtoms } from "./server.ts";
 
@@ -25,13 +26,13 @@ function settled<A, E>(result: AtomCommandResult<A, E>): Effect.Effect<A, E> {
 
 /** Inference reads each client binds to its own server environment atoms. */
 export function createInferenceAtoms<R, E>(server: ServerEnvironmentAtoms<R, E>) {
-  /** Only this thread's place in a gateway queue, so queue pushes for other threads render nothing. */
-  const threadInferenceWaitAtom = Atom.family(({ environmentId, threadId }: ThreadKey) =>
+  /** Queue pushes for other threads must not render the current thread. */
+  const threadInferenceActivityAtom = Atom.family(({ environmentId, threadId }: ThreadKey) =>
     Atom.make((get) =>
-      threadInferenceWait(get(server.inferenceServersValueAtom(environmentId)), threadId),
+      threadInferenceActivity(get(server.inferenceServersValueAtom(environmentId)), threadId),
     ).pipe(
-      Atom.withEquality(sameThreadInferenceWait),
-      Atom.withLabel(`inference-thread-wait:${environmentId}:${threadId}`),
+      Atom.withEquality((a, b) => Equal.equals(a, b)),
+      Atom.withLabel(`inference-thread-activity:${environmentId}:${threadId}`),
     ),
   );
 
@@ -122,7 +123,7 @@ export function createInferenceAtoms<R, E>(server: ServerEnvironmentAtoms<R, E>)
 
   return {
     threadInferenceStopAtom,
-    threadInferenceWaitAtom,
+    threadInferenceActivityAtom,
     hasInferenceServersAtom,
     environmentsWithInferenceServersAtom,
     hasEnabledInferenceServerAtom,

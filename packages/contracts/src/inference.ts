@@ -24,6 +24,8 @@ export type InferenceModelImageSupport = typeof InferenceModelImageSupport.Type;
 
 export const InferenceModelCapabilities = Schema.Struct({
   image: Schema.optional(InferenceModelImageSupport),
+  /** Tool calling as reported by the server. Omitted when it did not say. */
+  tools: Schema.optionalKey(Schema.Boolean),
 });
 export type InferenceModelCapabilities = typeof InferenceModelCapabilities.Type;
 
@@ -92,7 +94,13 @@ export type InferenceRequestPurpose = typeof InferenceRequestPurpose.Type;
 export const InferenceGatewayQueue = Schema.Struct({
   capacity: NonNegativeInt,
   active: Schema.Array(
-    Schema.Struct({ threadId: Schema.optional(ThreadId), purpose: InferenceRequestPurpose }),
+    Schema.Struct({
+      threadId: Schema.optional(ThreadId),
+      purpose: InferenceRequestPurpose,
+      fallbackFrom: Schema.optionalKey(InferenceServerId),
+      ttftMs: Schema.optionalKey(NonNegativeInt),
+      decodeTokensPerSecond: Schema.optionalKey(Schema.Number),
+    }),
   ),
   waiting: Schema.Array(
     Schema.Struct({
@@ -115,6 +123,9 @@ export const InferenceServerSnapshot = Schema.Struct({
   engine: Schema.optional(TrimmedNonEmptyString),
   models: Schema.Array(InferenceServerModel),
   load: Schema.optional(InferenceServerLoad),
+  gpuMemory: Schema.optionalKey(
+    Schema.Struct({ usedBytes: NonNegativeInt, freeBytes: NonNegativeInt }),
+  ),
   /** Requests the server says it runs at once; reported only for engines where that meaning is verified. */
   maxConcurrentRequests: Schema.optional(NonNegativeInt),
   /** Protocols the probe saw the server route; absent when none were confirmed. */

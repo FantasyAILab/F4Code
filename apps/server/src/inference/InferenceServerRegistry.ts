@@ -20,19 +20,21 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import { HttpClientRequest } from "effect/http";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as InferenceImageVerdicts from "./InferenceImageVerdicts.ts";
+import { readGpuMemory } from "./inferenceGpuMemory.ts";
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
+import { isLoopbackInferenceUrl } from "./localInference.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as Settings from "../serverSettings.ts";
+import { inferenceHttpClient } from "./inferenceHttpClient.ts";
 
 export class InferenceServerRegistry extends Context.Service<
   InferenceServerRegistry,
@@ -116,14 +118,34 @@ const ModelList = Schema.fromJsonString(Schema.Struct({ data: Schema.Array(Schem
 const decodeModelList = Schema.decodeUnknownOption(ModelList);
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 
+function reportedTools(model: Readonly<Record<string, unknown>>) {
+  const capabilities = model.capabilities;
+  if (isRecord(capabilities)) {
+    if (typeof capabilities.tools === "boolean") return capabilities.tools;
+    if (typeof capabilities.tool_calling === "boolean") return capabilities.tool_calling;
+  }
+  if (typeof model.supports_tools === "boolean") return model.supports_tools;
+  if (
+    Array.isArray(capabilities) &&
+    (capabilities.includes("tools") || capabilities.includes("tool_use"))
+  )
+    return true;
+  // Optional lists can be incomplete, so absence alone cannot rule out tool support.
+  return Array.isArray(model.supported_parameters) && model.supported_parameters.includes("tools")
+    ? true
+    : undefined;
+}
+
 function readModel(raw: unknown): InferenceServerModel | undefined {
   if (!isRecord(raw) || typeof raw.id !== "string" || raw.id.trim() === "") return undefined;
+  const tools = reportedTools(raw);
   const served = positiveInt(raw.context_length) ?? positiveInt(raw.max_model_len);
   // llama.cpp reports what the weights were trained for, not the --ctx-size it serves.
   const trained = isRecord(raw.meta) ? positiveInt(raw.meta.n_ctx_train) : undefined;
   const efforts = isRecord(raw.reasoning) ? nonEmptyStrings(raw.reasoning.supported_efforts) : [];
   return {
     id: raw.id.trim(),
+    ...(tools === undefined ? {} : { capabilities: { tools } }),
     ...(served === undefined ? {} : { servedContextWindow: served }),
     ...(trained === undefined ? {} : { trainedContextWindow: trained }),
     ...(efforts.length === 0 ? {} : { reasoningEfforts: efforts }),
@@ -147,25 +169,38 @@ function readLlamaCppVision(props: unknown): boolean | undefined {
     : undefined;
 }
 
-/** LM Studio's native model list types vision models "vlm". */
-function readLmStudioVision(list: unknown): ReadonlyMap<string, boolean> {
+interface ReportedCapabilities {
+  readonly vision: boolean;
+  readonly tools?: boolean | undefined;
+}
+
+function readLmStudioCapabilities(list: unknown): ReadonlyMap<string, ReportedCapabilities> {
   if (!isRecord(list) || !Array.isArray(list.data)) return new Map();
   return new Map(
     list.data.flatMap((model) =>
       isRecord(model) &&
       typeof model.id === "string" &&
       (model.type === "vlm" || model.type === "llm")
-        ? [[model.id, model.type === "vlm"] as const]
+        ? [[model.id, { vision: model.type === "vlm", tools: reportedTools(model) }] as const]
         : [],
     ),
   );
 }
 
-/** Ollama's /api/show lists what a model can do. */
-function readOllamaVision(show: unknown): boolean | undefined {
-  return isRecord(show) && Array.isArray(show.capabilities)
-    ? show.capabilities.includes("vision")
-    : undefined;
+export function readOllamaCapabilities(body: string): ReportedCapabilities | undefined {
+  const json = decodeJson(body);
+  if (json._tag === "None" || !isRecord(json.value)) return undefined;
+  const capabilities = json.value.capabilities;
+  if (!Array.isArray(capabilities) || !capabilities.every((entry) => typeof entry === "string"))
+    return undefined;
+  return {
+    vision: capabilities.includes("vision"),
+    tools: capabilities.includes("tools")
+      ? true
+      : capabilities.includes("completion")
+        ? false
+        : undefined,
+  };
 }
 
 // Ollama answers /api/show per model, so its answers are reused across probes for a while.
@@ -318,7 +353,7 @@ type Fetched =
 
 /** @public */
 export const make = Effect.gen(function* () {
-  const client = yield* HttpClient.HttpClient;
+  const client = yield* inferenceHttpClient;
   const settingsService = yield* Settings.ServerSettingsService;
   const secrets = yield* SecretResolver.SecretResolver;
   const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
@@ -391,9 +426,12 @@ export const make = Effect.gen(function* () {
     );
 
   const ollamaShows = yield* Ref.make(
-    new Map<string, { readonly atMs: number; readonly vision: boolean | undefined }>(),
+    new Map<
+      string,
+      { readonly atMs: number; readonly capabilities: ReportedCapabilities | undefined }
+    >(),
   );
-  const ollamaVision = Effect.fn("InferenceServerRegistry.ollamaVision")(function* (
+  const ollamaCapabilities = Effect.fn("InferenceServerRegistry.ollamaCapabilities")(function* (
     origin: string,
     apiKey: string,
     model: string,
@@ -401,52 +439,50 @@ export const make = Effect.gen(function* () {
     const key = `${origin} ${model}`;
     const now = yield* Clock.currentTimeMillis;
     const known = (yield* Ref.get(ollamaShows)).get(key);
-    if (known !== undefined && now - known.atMs < OLLAMA_SHOW_REUSE_MS) return known.vision;
+    if (known !== undefined && now - known.atMs < OLLAMA_SHOW_REUSE_MS) return known.capabilities;
     const request = HttpClientRequest.post(`${origin}/api/show`).pipe(
       HttpClientRequest.bodyJsonUnsafe({ model }),
       apiKey === "" ? (request) => request : HttpClientRequest.bearerToken(apiKey),
     );
-    const vision = yield* client.execute(request).pipe(
+    const capabilities = yield* client.execute(request).pipe(
       Effect.flatMap((response) =>
         response.status >= 200 && response.status < 300 ? response.text : Effect.succeed(""),
       ),
       Effect.timeoutOption(ENRICHMENT_TIMEOUT),
-      Effect.map((body) => (body._tag === "Some" ? decodeJson(body.value) : Option.none())),
-      Effect.map((json) => (json._tag === "Some" ? readOllamaVision(json.value) : undefined)),
+      Effect.map((body) => (body._tag === "Some" ? readOllamaCapabilities(body.value) : undefined)),
       Effect.orElseSucceed(() => undefined),
     );
-    yield* Ref.update(ollamaShows, (all) => new Map(all).set(key, { atMs: now, vision }));
-    return vision;
+    yield* Ref.update(ollamaShows, (all) => new Map(all).set(key, { atMs: now, capabilities }));
+    return capabilities;
   });
 
-  /** Whether each model reads images, as its engine says; absent when the engine does not say. */
-  const reportedVision = Effect.fn("InferenceServerRegistry.reportedVision")(function* (
+  const reportedCapabilities = Effect.fn("InferenceServerRegistry.reportedCapabilities")(function* (
     engine: string | undefined,
     origin: string,
     apiKey: string,
     models: ReadonlyArray<InferenceServerModel>,
-  ) {
+  ): Effect.fn.Return<ReadonlyMap<string, ReportedCapabilities>> {
     if (engine === "llama.cpp") {
       const vision = readLlamaCppVision(yield* enrichmentJson(`${origin}/props`, apiKey));
       return new Map(
-        vision === undefined ? [] : models.map((model) => [model.id, vision] as const),
+        vision === undefined ? [] : models.map((model) => [model.id, { vision }] as const),
       );
     }
     if (engine === "LM Studio") {
-      return readLmStudioVision(yield* enrichmentJson(`${origin}/api/v0/models`, apiKey));
+      return readLmStudioCapabilities(yield* enrichmentJson(`${origin}/api/v0/models`, apiKey));
     }
     if (engine === "Ollama") {
       const found = yield* Effect.forEach(
         models,
         (model) =>
-          ollamaVision(origin, apiKey, model.id).pipe(
-            Effect.map((vision) => (vision === undefined ? [] : [[model.id, vision] as const])),
+          ollamaCapabilities(origin, apiKey, model.id).pipe(
+            Effect.map((value) => (value === undefined ? [] : [[model.id, value] as const])),
           ),
         { concurrency: 4 },
       );
       return new Map(found.flat());
     }
-    return new Map<string, boolean>();
+    return new Map<string, ReportedCapabilities>();
   });
 
   const probe = Effect.fn("InferenceServerRegistry.probe")(function* (
@@ -538,26 +574,36 @@ export const make = Effect.gen(function* () {
             ),
           { concurrency: "unbounded" },
         ).pipe(Effect.map((found) => found.flat())),
-        reportedVision(ownerEngine, endpoint.origin, key, list.models),
+        reportedCapabilities(ownerEngine, endpoint.origin, key, list.models),
       ],
       { concurrency: "unbounded" },
     );
     const checkedImages = yield* imageVerdicts.forAddress(endpoint.display);
     // F4's own check outranks what the engine says.
     const models = list.models.map((model) => {
-      const vision = reported.get(model.id);
+      const metadata = reported.get(model.id);
+      const vision = metadata?.vision;
+      const tools = model.capabilities?.tools ?? metadata?.tools;
       const image =
         checkedImages(model.id) ??
         (vision === undefined ? undefined : { supported: vision, source: "reported" as const });
-      return image === undefined
-        ? model
-        : { ...model, capabilities: { ...model.capabilities, image } };
+      if (image === undefined && tools === undefined) return model;
+      return {
+        ...model,
+        capabilities: {
+          ...model.capabilities,
+          ...(image === undefined ? {} : { image }),
+          ...(tools === undefined ? {} : { tools }),
+        },
+      };
     });
-    const totals =
+    const metricsBody =
       metricsText._tag === "Response" && metricsText.status >= 200 && metricsText.status < 300
-        ? sumMetrics(metricsText.body)
+        ? metricsText.body
         : undefined;
+    const totals = metricsBody === undefined ? undefined : sumMetrics(metricsBody);
     const metrics = totals === undefined ? undefined : readLoad(totals);
+    const gpuMemory = metricsBody === undefined ? undefined : readGpuMemory(metricsBody);
     const { cache, counters } =
       totals === undefined ? {} : readPromptCache(totals, (yield* Ref.get(cacheCounters)).get(id));
     yield* Ref.update(cacheCounters, (all) => {
@@ -581,6 +627,7 @@ export const make = Effect.gen(function* () {
       models,
       ...(engine === undefined ? {} : { engine }),
       ...(metrics === undefined ? {} : { load: metrics.load }),
+      ...(gpuMemory === undefined ? {} : { gpuMemory }),
       ...(maxConcurrentRequests === undefined ? {} : { maxConcurrentRequests }),
       ...(protocols.length === 0 ? {} : { apiProtocols: protocols }),
       ...(cache === undefined ? {} : { promptCache: cache }),
@@ -634,9 +681,11 @@ export const make = Effect.gen(function* () {
       const previous = new Map(
         (yield* Ref.get(stateRef)).map((snapshot) => [snapshot.id, snapshot]),
       );
-      const entries = Object.entries(settings.inferenceServers).map(
-        ([rawId, config]) => [InferenceServerId.make(rawId), config] as const,
-      );
+      const entries = Object.entries(settings.inferenceServers)
+        .filter(
+          ([, config]) => !settings.localInferenceOnly || isLoopbackInferenceUrl(config.baseUrl),
+        )
+        .map(([rawId, config]) => [InferenceServerId.make(rawId), config] as const);
       const isTarget = (id: InferenceServerId) => only === undefined || only === id;
       // New servers show as checking until their first probe lands.
       yield* publish(
@@ -673,8 +722,11 @@ export const make = Effect.gen(function* () {
   );
 
   yield* settingsService.streamChanges.pipe(
-    Stream.map((settings) => settings.inferenceServers),
-    Stream.changes,
+    Stream.changesWith(
+      (previous, next) =>
+        previous.localInferenceOnly === next.localInferenceOnly &&
+        previous.inferenceServers === next.inferenceServers,
+    ),
     Stream.runForEach(() => refresh()),
     Effect.forkScoped,
   );

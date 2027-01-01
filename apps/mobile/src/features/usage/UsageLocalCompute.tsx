@@ -1,10 +1,10 @@
+import { useGT } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, InferenceUsageRow, InferenceUsageWindow } from "@f4code/contracts";
 import {
   INFERENCE_PURPOSE_LABELS,
   LOCAL_COMPUTE_FOOTNOTE,
   LOCAL_COMPUTE_WINDOWS,
-  LOCAL_COMPUTE_WINDOW_LABELS,
   formatCachedShare,
   formatLocalComputeDistribution,
   groupLocalCompute,
@@ -23,12 +23,6 @@ import { cn } from "../../lib/cn";
 import { inferenceAtoms, serverEnvironment } from "../../state/server";
 import { SettingsSection } from "../settings/components/SettingsSection";
 
-const WINDOW_OPTIONS = LOCAL_COMPUTE_WINDOWS.map((window) => ({
-  value: window,
-  label: window,
-  accessibilityLabel: `Past ${LOCAL_COMPUTE_WINDOW_LABELS[window]}`,
-}));
-
 /** Requests F4's gateway sent to the user's own inference servers, as on web's Usage page. */
 export function UsageLocalCompute(props: {
   readonly environments: ReadonlyArray<{
@@ -37,6 +31,13 @@ export function UsageLocalCompute(props: {
   }>;
   readonly initialWindow: InferenceUsageWindow;
 }) {
+  const gt = useGT();
+  const windowOptions = LOCAL_COMPUTE_WINDOWS.map((window) => ({
+    value: window,
+    label: window,
+    accessibilityLabel: window === "24h" ? gt("Past 24 hours") : gt("Past 7 days"),
+  }));
+
   const [window, setWindow] = useState(props.initialWindow);
   const withServers = useAtomValue(
     inferenceAtoms.environmentsWithInferenceServersAtom(
@@ -51,10 +52,10 @@ export function UsageLocalCompute(props: {
     <View className="gap-3">
       <View className="flex-row items-center justify-between gap-3 px-2">
         <Text textRole="footnote" className="font-f4-medium text-foreground-muted">
-          Local compute
+          {gt("Local compute")}
         </Text>
         <SegmentedControl
-          options={WINDOW_OPTIONS}
+          options={windowOptions}
           selected={window}
           onSelect={setWindow}
           size="compact"
@@ -81,6 +82,7 @@ function EnvironmentLocalCompute(props: {
   readonly label: string | undefined;
   readonly window: InferenceUsageWindow;
 }) {
+  const gt = useGT();
   const canRead = useAtomValue(
     serverEnvironment.getInferenceUsage.permissionAtom(props.environmentId),
   );
@@ -90,7 +92,7 @@ function EnvironmentLocalCompute(props: {
         <LocalComputeGroups environmentId={props.environmentId} window={props.window} />
       ) : (
         <Text className="p-4 text-sm text-foreground-muted">
-          This connection cannot read local compute usage.
+          {gt("This connection cannot read local compute usage.")}
         </Text>
       )}
     </SettingsSection>
@@ -101,6 +103,7 @@ function LocalComputeGroups(props: {
   readonly environmentId: EnvironmentId;
   readonly window: InferenceUsageWindow;
 }) {
+  const gt = useGT();
   const result = useAtomValue(
     inferenceAtoms.inferenceUsageAtom({
       environmentId: props.environmentId,
@@ -114,10 +117,12 @@ function LocalComputeGroups(props: {
     return (
       <Text className="p-4 text-center text-sm text-foreground-muted">
         {summary !== null
-          ? `No requests through F4 in the last ${LOCAL_COMPUTE_WINDOW_LABELS[props.window]}.`
+          ? props.window === "24h"
+            ? gt("No requests through F4 in the last 24 hours.")
+            : gt("No requests through F4 in the last 7 days.")
           : result._tag === "Failure"
-            ? "This environment could not report local compute usage."
-            : "Loading…"}
+            ? gt("This environment could not report local compute usage.")
+            : gt("Loading…")}
       </Text>
     );
   }
@@ -151,21 +156,24 @@ function LocalComputeGroupItem(props: {
 }
 
 function Counts(props: { readonly rows: ReadonlyArray<InferenceUsageRow> }) {
+  const gt = useGT();
   const totals = sumLocalCompute(props.rows);
   return (
     <Text className="text-sm tabular-nums text-foreground-muted">
-      {`${formatCount(totals.requests)} requests `}
+      {gt("{count} requests ", { count: formatCount(totals.requests) })}
       <Text
         className={cn(
           "text-sm",
           totals.failed > 0 ? "text-warning-foreground" : "text-foreground-muted",
         )}
       >
-        {`(${formatCount(totals.failed)} failed)`}
+        {gt("({count} failed)", { count: formatCount(totals.failed) })}
       </Text>
-      {` · prompt ${formatTokens(totals.promptTokens)} · cached ${formatCachedShare(
-        localComputeCachedShare(totals),
-      )} · output ${formatTokens(totals.completionTokens)}`}
+      {gt(" · prompt {prompt} · cached {cached} · output {output}", {
+        prompt: formatTokens(totals.promptTokens),
+        cached: formatCachedShare(localComputeCachedShare(totals)),
+        output: formatTokens(totals.completionTokens),
+      })}
     </Text>
   );
 }

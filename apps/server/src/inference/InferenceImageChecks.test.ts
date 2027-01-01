@@ -58,7 +58,9 @@ const runCheck = (serve: (colour: string | undefined) => Reply) =>
             current: Effect.succeed([snapshot]),
             refresh: () => Effect.succeed([snapshot]),
           }),
-          Layer.mock(InferenceAdmission.InferenceAdmission)({ admit: () => Effect.void }),
+          Layer.mock(InferenceAdmission.InferenceAdmission)({
+            admit: () => Effect.succeed(() => Effect.void),
+          }),
           Layer.succeed(SecretResolver.SecretResolver, {
             label: (provider) => Effect.succeed(provider),
             read: (references) => Effect.succeed(references.map(() => undefined)),

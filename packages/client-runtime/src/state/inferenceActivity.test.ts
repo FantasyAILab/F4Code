@@ -1,7 +1,12 @@
 import { InferenceServerId, ThreadId, type InferenceServerSnapshot } from "@f4code/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { formatThreadInferenceWait, threadInferenceWait } from "./inferenceActivity.ts";
+import {
+  formatThreadInferenceActivity,
+  formatThreadInferenceWait,
+  threadInferenceActivity,
+  threadInferenceWait,
+} from "./inferenceActivity.ts";
 
 const thread = ThreadId.make("thread-1");
 const other = ThreadId.make("thread-2");
@@ -46,6 +51,63 @@ describe("threadInferenceWait", () => {
       server("spark", [{ threadId: thread, purpose: "interactive", position: 1 }]),
     ];
     expect(threadInferenceWait(servers, thread)?.serverName).toBe("spark");
+  });
+});
+
+describe("threadInferenceActivity", () => {
+  it("shows the destination and measured values for the active thread after fallback", () => {
+    const origin = server("rtx", []);
+    const target = server("spark", [{ threadId: other, purpose: "interactive", position: 0 }]);
+    const servers = [
+      { ...origin, displayName: "Studio" },
+      {
+        ...target,
+        displayName: "GPU",
+        gatewayQueue: {
+          capacity: 1,
+          waiting: target.gatewayQueue!.waiting,
+          active: [
+            {
+              threadId: thread,
+              purpose: "interactive" as const,
+              fallbackFrom: origin.id,
+              ttftMs: 1200,
+              decodeTokensPerSecond: 32.5,
+            },
+          ],
+        },
+      },
+    ];
+    expect(formatThreadInferenceActivity(threadInferenceActivity(servers, thread)!)).toBe(
+      "Studio → GPU · TTFT 1.2 s · 33 tok/s",
+    );
+    expect(formatThreadInferenceActivity(threadInferenceActivity(servers, other)!)).toBe(
+      "Waiting for GPU · next",
+    );
+    expect(threadInferenceActivity([origin, server("spark", [])], thread)).toBeNull();
+  });
+
+  it("omits unavailable metrics and keeps identical server labels distinguishable", () => {
+    const target = server("spark", []);
+    const activity = threadInferenceActivity(
+      [
+        { ...server("rtx", []), displayName: "GPU" },
+        {
+          ...target,
+          displayName: "GPU",
+          gatewayQueue: {
+            capacity: 2,
+            waiting: [],
+            active: [
+              { threadId: other, purpose: "interactive", ttftMs: 300 },
+              { threadId: thread, purpose: "scheduled" },
+            ],
+          },
+        },
+      ],
+      thread,
+    );
+    expect(formatThreadInferenceActivity(activity!)).toBe("F4 → GPU (spark)");
   });
 });
 

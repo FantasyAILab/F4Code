@@ -58,17 +58,17 @@ export function formatReviewCommentFence(language: string, contents: string): st
   return [`${fence}${language}`, contents.trimEnd(), fence].join("\n");
 }
 
-export function buildFileReviewComment(input: {
-  id: string;
-  filePath: string;
-  startLine: number;
-  endLine: number;
-  text: string;
-  contents: string;
-}): ReviewCommentContext {
+export function buildFileReviewComment(
+  input: {
+    id: string;
+    filePath: string;
+    startLine: number;
+    endLine: number;
+    text: string;
+  } & ({ contents: string } | { selectedText: string }),
+): ReviewCommentContext {
   const startLine = Math.max(1, Math.min(input.startLine, input.endLine));
   const endLine = Math.max(startLine, Math.max(input.startLine, input.endLine));
-  const selectedLines = input.contents.split("\n").slice(startLine - 1, endLine);
   return {
     id: input.id,
     sectionId: `file:${input.filePath}`,
@@ -80,7 +80,13 @@ export function buildFileReviewComment(input: {
     // oxlint-disable-next-line f4code/no-untranslated-copy -- stored in the review comment record sent to the agent
     rangeLabel: startLine === endLine ? `L${startLine}` : `L${startLine} to L${endLine}`,
     text: input.text.trim(),
-    diff: selectedLines.join("\n"),
+    diff:
+      "selectedText" in input
+        ? input.selectedText
+        : input.contents
+            .split("\n")
+            .slice(startLine - 1, endLine)
+            .join("\n"),
     fenceLanguage: inferReviewCommentFenceLanguage(input.filePath),
   };
 }

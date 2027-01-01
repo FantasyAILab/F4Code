@@ -1,7 +1,4 @@
-import {
-  mapAtomCommandResult,
-  type AtomCommandResult,
-} from "@f4code/client-runtime/state/runtime";
+import { mapAtomCommandResult, type AtomCommandResult } from "@f4code/client-runtime/state/runtime";
 import type { PreviewSessionSnapshot, ScopedThreadRef } from "@f4code/contracts";
 
 import type { BrowserSettingsReadError, OpenPreviewMutation } from "~/browser/openFileInPreview";

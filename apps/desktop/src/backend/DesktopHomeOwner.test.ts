@@ -87,7 +87,11 @@ describe("DesktopHomeOwner.readLiveHomeOwner", () => {
 
   it.effect("ignores a missing, malformed or dead owner record", () =>
     Effect.gen(function* () {
-      assert.isTrue(Option.isNone(yield* readOwnerWithRuntimeFile(undefined)));
+      const missing = yield* readOwnerWithRuntimeFile(undefined);
+      assert.isTrue(Option.isNone(missing));
+      const guidance = DesktopHomeOwner.homeOwnedMessage(missing);
+      assert.include(guidance, "https://github.com/melonlee/f4code/blob/main/docs/user/install.md");
+      assert.notInclude(guidance, "npx f4");
       assert.isTrue(Option.isNone(yield* readOwnerWithRuntimeFile("{not json")));
       assert.isTrue(
         Option.isNone(yield* readOwnerWithRuntimeFile(JSON.stringify({ pid: 0, port: 3790 }))),

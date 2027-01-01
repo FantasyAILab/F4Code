@@ -153,7 +153,7 @@ function latestEntries(memory: ReadonlyArray<PromptStashEntry>): ReadonlyArray<P
 interface PromptStashStoreState {
   entries: ReadonlyArray<PromptStashEntry>;
   stashEntry: (entry: PromptStashEntry) => {
-    evicted: PromptStashEntry | null;
+    full: boolean;
     /** False when the write failed outright (e.g. quota); nothing was kept. */
     written: boolean;
     /** False for failed writes or in-memory fallback; the entry will not survive reload. */
@@ -175,15 +175,14 @@ interface PromptStashStoreState {
 export const usePromptStashStore = create<PromptStashStoreState>()((set, get) => ({
   entries: [],
   stashEntry: (entry) => {
-    const nextEntries = [entry, ...latestEntries(get().entries)];
-    const evicted = nextEntries.length > MAX_STASH_ENTRIES ? (nextEntries.pop() ?? null) : null;
-    const { written, durable } = persistEntries(nextEntries);
-    // Failed writes must not duplicate the intact composer; eviction also commits only on success.
-    if (!written) {
-      return { evicted: null, written: false, durable: false };
+    const entries = latestEntries(get().entries);
+    if (entries.length >= MAX_STASH_ENTRIES) {
+      return { full: true, written: false, durable: false };
     }
-    set(() => ({ entries: nextEntries }));
-    return { evicted, written: true, durable };
+    const nextEntries = [entry, ...entries];
+    const result = persistEntries(nextEntries);
+    if (result.written) set({ entries: nextEntries });
+    return { full: false, ...result };
   },
   takeEntry: (entryId) => {
     const entries = latestEntries(get().entries);

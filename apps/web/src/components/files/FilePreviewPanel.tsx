@@ -7,6 +7,7 @@ import { Spinner } from "~/components/ui/spinner";
 import {
   type AssetResource,
   AuthPreviewOperateScope,
+  AuthOrchestrationOperateScope,
   type EditorId,
   type EnvironmentId,
   type ProjectId,
@@ -81,6 +82,7 @@ import { isHostPath } from "@f4code/shared/path";
 import { resolvePathLinkTarget } from "@f4code/shared/fileLinks";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
+import { useComposerHandleContext } from "~/composerHandleContext";
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { buildFileReviewComment, type ReviewCommentContext } from "~/reviewCommentContext";
 import { assetEnvironment } from "~/state/assets";
@@ -123,6 +125,8 @@ import {
   FileSurfaceFailure,
   FileSurfaceLoading,
 } from "./fileSurfaceChrome";
+import { editorQuote, type FileQuote } from "./sourceSelection";
+import { FileSelectionToolbar } from "./FileSelectionToolbar";
 import SourceFilePreview from "./ReadOnlySourcePreview";
 import LargeFilePreview from "./LargeFilePreview";
 import { FULL_TEXT_MAX_BYTES } from "./largeTextProtocol";
@@ -858,6 +862,7 @@ interface EditableFileSurfaceProps {
   onPostRender: FilePostRender;
   onPendingChange: (relativePath: string, pending: boolean) => void;
   onEditorChange: (editor: FileEditor | null) => void;
+  onQuote?: ((quote: FileQuote) => void) | undefined;
 }
 
 interface FileSelectionOverride {
@@ -878,6 +883,7 @@ function EditableFileSurface({
   onPostRender,
   onPendingChange,
   onEditorChange,
+  onQuote,
 }: EditableFileSurfaceProps) {
   const messages = useMessages();
   const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
@@ -1074,6 +1080,20 @@ function EditableFileSurface({
   return (
     <EditProvider createEditor={createFileEditor}>
       <div ref={surfaceRef} className="flex min-h-0 flex-1">
+        {onQuote && !hasOpenCommentForm ? (
+          <FileSelectionToolbar
+            surface={surfaceRef}
+            text={contents}
+            readSelection={() => {
+              const editor = editorRef.current;
+              return editorQuote(
+                editor?.getEditState()?.document,
+                editor?.getViewState().selections,
+              );
+            }}
+            onQuote={onQuote}
+          />
+        ) : null}
         <Virtualizer
           className="file-preview-virtualizer min-h-0 flex-1 overflow-auto"
           config={{
@@ -1291,6 +1311,23 @@ export default function FilePreviewPanel({
   const fileAccess = useFilesystemReadAccess(environmentId, m);
   const { canReadFiles } = fileAccess;
   const canWriteFiles = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const composer = useComposerHandleContext();
+  const onQuote =
+    canOperate && relativePath
+      ? (quote: FileQuote) => {
+          useComposerDraftStore.getState().addReviewComment(
+            composerDraftTarget,
+            buildFileReviewComment({
+              id: nextFileCommentId(),
+              filePath: relativePath,
+              text: "",
+              ...quote,
+            }),
+          );
+          composer?.current?.focusAtEnd();
+        }
+      : undefined;
   const file = useProjectFileQuery(
     environmentId,
     cwd,
@@ -1787,6 +1824,7 @@ export default function FilePreviewPanel({
               delimiter={renderTable ? tableDelimiter : null}
               markdownCwd={renderMarkdown ? cwd : null}
               copyContents={copyLargeText}
+              onQuote={onQuote}
               preview={file.data?.contents ?? ""}
               sizeBytes={file.data?.byteLength ?? 0}
               onPostRender={onFilePostRender}
@@ -1874,6 +1912,7 @@ export default function FilePreviewPanel({
               <SourceFilePreview
                 name={relativePath}
                 text={file.data.contents}
+                onQuote={onQuote}
                 cacheKey={projectFileCacheKey(cwd, relativePath, file.data.contents)}
                 onPostRender={onFilePostRender}
                 wordWrap={wordWrap}
@@ -1894,6 +1933,7 @@ export default function FilePreviewPanel({
                   onPostRender={onFilePostRender}
                   onPendingChange={onPendingChange}
                   onEditorChange={handleEditorChangeStable}
+                  onQuote={onQuote}
                 />
               </DiffWorkerPoolProvider>
             )
@@ -2042,6 +2082,7 @@ export function WorkspaceLargeTextPreview(props: {
   preview: string;
   sizeBytes: number;
   onPostRender?: ComponentProps<typeof LargeFilePreview>["onPostRender"];
+  onQuote?: ((quote: FileQuote) => void) | undefined;
   workspaceMutationId: string | null;
   revealLine: number | null;
   revealRequestId: number;
@@ -2104,6 +2145,7 @@ export function WorkspaceLargeTextPreview(props: {
       workspaceMutationId={props.workspaceMutationId}
       copyContents={props.copyContents}
       onRetry={retry}
+      onQuote={props.onQuote}
       onPostRender={props.onPostRender}
       revealLine={props.revealLine}
       revealRequestId={props.revealRequestId}

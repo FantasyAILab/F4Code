@@ -54,6 +54,12 @@ const ITEMS: ReadonlyArray<SettingsSearchItem> = [
 ];
 
 describe("searchSettings", () => {
+  it("takes privacy searches to the inference controls", () => {
+    expect(searchSettings("local inference only")[0]).toMatchObject({
+      id: "inference-servers",
+      to: "/settings/inference",
+    });
+  });
   it("matches titles, sections, and remembered setting details", () => {
     expect(searchSettings("word", ITEMS).map((item) => item.id)).toEqual(["word-wrap"]);
     expect(searchSettings("network", ITEMS).map((item) => item.id)).toEqual(["network-access"]);

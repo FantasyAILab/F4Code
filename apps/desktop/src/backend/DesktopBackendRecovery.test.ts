@@ -153,7 +153,7 @@ describe.runIf(NodeProcess.platform === "darwin" || NodeProcess.platform === "li
       },
     );
 
-    it("releases a frozen orphan's port and leaves a backend with a live launcher running", async () => {
+    it("recovers a frozen orphan only when the system can signal it safely", async () => {
       await using cleanup = new AsyncDisposableStack();
       const appDataDirectory = await NodeFSP.mkdtemp(
         NodePath.join(NodeOS.tmpdir(), "f4-backend-recovery-"),
@@ -161,9 +161,6 @@ describe.runIf(NodeProcess.platform === "darwin" || NodeProcess.platform === "li
       cleanup.defer(() => NodeFSP.rm(appDataDirectory, { recursive: true, force: true }));
       // The first launcher records ownership before the home exists.
       const stateDir = NodePath.join(appDataDirectory, "home", "userdata");
-      const orphan = await spawnTrackedBackend(appDataDirectory, stateDir, cleanup);
-      await NodeFSP.mkdir(stateDir, { recursive: true });
-      const live = await spawnTrackedBackend(appDataDirectory, stateDir, cleanup);
       const native = await loadNative();
       const recovered: number[] = [];
       const errors: unknown[] = [];
@@ -175,6 +172,30 @@ describe.runIf(NodeProcess.platform === "darwin" || NodeProcess.platform === "li
         onError: (_, error) => errors.push(error),
       });
 
+      if (!native.supportsSignals) {
+        // Never suspend a child on a system where we cannot safely resume recovery.
+        const child = NodeChildProcess.spawn(NodeProcess.execPath, [
+          "-e",
+          "process.stdin.resume()",
+        ]);
+        const exited = NodeEvents.EventEmitter.once(child, "exit");
+        cleanup.defer(async () => {
+          child.stdin.end();
+          await exited;
+        });
+        await NodeEvents.EventEmitter.once(child, "spawn");
+        assert.isDefined(child.pid);
+        assert.isUndefined(await recovery.track(child.pid));
+        await recovery.recover();
+        assert.deepEqual(recovered, []);
+        assert.deepEqual(errors, []);
+        assert.equal(native.parent(child.pid), NodeProcess.pid);
+        assert.deepEqual(await NodeFSP.readdir(appDataDirectory), []);
+        return;
+      }
+      const orphan = await spawnTrackedBackend(appDataDirectory, stateDir, cleanup);
+      await NodeFSP.mkdir(stateDir, { recursive: true });
+      const live = await spawnTrackedBackend(appDataDirectory, stateDir, cleanup);
       NodeProcess.kill(orphan.pid, "SIGSTOP");
       await orphan.stopLauncher();
       await expect(checkPortIsFree(orphan.port)).rejects.toMatchObject({ code: "EADDRINUSE" });

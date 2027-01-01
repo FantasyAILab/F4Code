@@ -1662,6 +1662,7 @@ export const ServerSettings = Schema.Struct({
   usageLimitSources: Schema.Record(UsageLimitSourceId, UsageLimitSourceConfig).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
+  localInferenceOnly: Schema.optionalKey(Schema.Boolean),
   inferenceServers: Schema.Record(InferenceServerId, InferenceServerConfig).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
@@ -2057,6 +2058,7 @@ export const ServerSettingsPatch = Schema.Struct({
   usageLimitSources: Schema.optionalKey(
     Schema.Record(UsageLimitSourceId, Schema.NullOr(UsageLimitSourceConfig)),
   ),
+  localInferenceOnly: Schema.optionalKey(Schema.Boolean),
   inferenceServers: Schema.optionalKey(
     Schema.Record(InferenceServerId, Schema.NullOr(InferenceServerConfig)),
   ),
@@ -2112,6 +2114,7 @@ export function requiredScopesForServerSettingsPatch(
       key === "providers" ||
       key === "providerInstances" ||
       key === "usageLimitSources" ||
+      key === "localInferenceOnly" ||
       key === "inferenceServers" ||
       key === "textGenerators" ||
       key === "secretProviders"

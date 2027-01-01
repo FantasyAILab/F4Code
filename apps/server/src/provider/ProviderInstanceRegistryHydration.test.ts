@@ -42,6 +42,40 @@ function settingsWith(overrides: Partial<ServerSettings>): ServerSettings {
 }
 
 describe("deriveProviderInstanceConfigMap", () => {
+  it("keeps only loopback gateway drivers enabled regardless of project or locality labels", () => {
+    const home = InferenceServerId.make("home");
+    const remote = InferenceServerId.make("remote");
+    const local = ProviderInstanceId.make("pi");
+    const other = ProviderInstanceId.make("other");
+    const settings = settingsWith({
+      localInferenceOnly: true,
+      inferenceServers: {
+        [home]: { baseUrl: "http://127.0.0.1:8080/v1", apiKey: "", enabled: true },
+        [remote]: { baseUrl: "https://localhost.example.com/v1", apiKey: "", enabled: true },
+      },
+      providerInstances: {
+        [instanceId]: {
+          driver: ProviderDriverKind.make("codex"),
+          inferenceServerId: remote,
+          inference: "local",
+        },
+        [local]: { driver: ProviderDriverKind.make("pi"), inferenceServerId: home, enabled: true },
+        [other]: { driver: ProviderDriverKind.make("claudeAgent"), inferenceServerId: home },
+      },
+      projectSettingsOverrides: {
+        [projectId]: { providerInstances: { [instanceId]: { enabled: true } } },
+      },
+    });
+    const merged = deriveProviderInstanceConfigMap(settings);
+    expect(merged[local]?.enabled).toBe(true);
+    expect(merged[instanceId]?.enabled).toBe(false);
+    expect(merged[other]?.enabled).toBe(false);
+    expect(
+      deriveProviderInstanceConfigMap({ ...settings, localInferenceOnly: false })[instanceId]
+        ?.enabled,
+    ).not.toBe(false);
+  });
+
   it("turns a machine-disabled instance on when a project enables it", () => {
     const settings = settingsWith({
       providerInstances: {

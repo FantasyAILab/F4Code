@@ -38,8 +38,8 @@ Enable Clerk's Native API, add `f4code-dev://app/` and `f4code://app/` to the SS
 
 In Clerk **Native applications > Allowlist for mobile SSO redirect**, allow each variant's callback:
 
-| Variant     | Callback                                      |
-| ----------- | --------------------------------------------- |
+| Variant     | Callback                                     |
+| ----------- | -------------------------------------------- |
 | Development | `clerk://com.f4code.f4code.dev.callback`     |
 | Preview     | `clerk://com.f4code.f4code.preview.callback` |
 | Production  | `clerk://com.f4code.f4code.callback`         |

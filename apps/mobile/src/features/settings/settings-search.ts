@@ -138,6 +138,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg("auth", { $context: "settings search keyword" }),
   ],
   SettingsInference: [
+    msg("Local inference only"),
     "inference servers",
     "local models",
     "ollama",

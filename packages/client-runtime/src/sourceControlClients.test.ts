@@ -14,7 +14,7 @@ const kindOf = (url: string) => sourceControlClients.parseChangeRequestUrl(url)?
 
 describe("sourceControlClients.parseChangeRequestUrl", () => {
   it("reads a GitHub pull request, lower-casing the repository", () => {
-    expect(parse("https://github.com/F4Tools/F4Code/pull/123")).toEqual({
+    expect(parse("https://github.com/F4Code/F4Code/pull/123")).toEqual({
       host: "github.com",
       repository: "f4code/f4code",
       number: 123,
@@ -23,7 +23,7 @@ describe("sourceControlClients.parseChangeRequestUrl", () => {
 
   it("reads a GitCafe pull request at its canonical /pull/ path and the older /pulls/ path", () => {
     for (const path of ["pull", "pulls"]) {
-      const url = `https://git.cafe/PingDotGG/F4Code/${path}/23897`;
+      const url = `https://git.cafe/PingDotGG/T3Code/${path}/23897`;
       expect(parse(url), path).toEqual({
         host: "git.cafe",
         repository: "pingdotgg/t3code",
@@ -209,7 +209,7 @@ describe("sourceControlClients.isSameChangeRequest", () => {
     expect(
       sourceControlClients.isSameChangeRequest(
         linked,
-        "https://github.com/PingDotGG/F4Code/pull/42/files",
+        "https://github.com/PingDotGG/T3Code/pull/42/files",
       ),
     ).toBe(true);
   });
@@ -316,18 +316,18 @@ describe("sourceControlClients.recognizeRemote", () => {
 describe("sourceControlClients repository keys", () => {
   // Persisted as `repositoryIdentity.canonicalKey` and in thread pull request keys.
   it.each([
-    ["git@github.com:F4Tools/F4Code.git", "github.com/f4code/f4code"],
+    ["git@github.com:F4Code/F4Code.git", "github.com/f4code/f4code"],
     ["ssh://git@gitlab.company.com:2222/team/project.git", "gitlab.company.com/team/project"],
     [
-      "git@ssh.dev.azure.com:v3/F4Tools/Platform/F4Code",
+      "git@ssh.dev.azure.com:v3/F4Code/Platform/F4Code",
       "dev.azure.com/f4code/platform/_git/f4code",
     ],
     [
-      "F4Tools@vs-ssh.visualstudio.com:v3/F4Tools/Platform/F4Code",
+      "F4Code@vs-ssh.visualstudio.com:v3/F4Code/Platform/F4Code",
       "f4code.visualstudio.com/platform/_git/f4code",
     ],
     [
-      "https://F4Tools.visualstudio.com/DefaultCollection/Platform/_git/F4Code",
+      "https://F4Code.visualstudio.com/DefaultCollection/Platform/_git/F4Code",
       "f4code.visualstudio.com/defaultcollection/platform/_git/f4code",
     ],
     ["git@ssh.dev.azure.com:v3/o/p", "ssh.dev.azure.com/v3/o/p"],

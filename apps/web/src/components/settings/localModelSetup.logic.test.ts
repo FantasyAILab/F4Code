@@ -2,6 +2,7 @@ import { InferenceServerId, ProviderDriverKind, ProviderInstanceId } from "@f4co
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  canQuickSetupLocalModel,
   knownServerModelIds,
   linkedModelSlug,
   localModelAgentChoices,
@@ -10,11 +11,12 @@ import {
 } from "./localModelSetup.logic";
 
 const pi = ProviderDriverKind.make("pi");
+const omp = ProviderDriverKind.make("omp");
 const codex = ProviderDriverKind.make("codex");
 const rtx = InferenceServerId.make("rtx");
 
 describe("localModelAgentChoices", () => {
-  it("recommends an installed Pi or OpenCode, offers unchecked ones, and says why others cannot", () => {
+  it("recommends an installed agent, offers unchecked ones, and says why others cannot", () => {
     const choices = localModelAgentChoices(
       { apiProtocols: ["chat-completions"] },
       [
@@ -25,6 +27,7 @@ describe("localModelAgentChoices", () => {
     );
     expect(choices).toEqual([
       { driver: pi, label: "Pi", unchecked: false, experimental: false, recommended: true },
+      { driver: omp, label: "OMP", unchecked: true, experimental: false, recommended: false },
       {
         driver: ProviderDriverKind.make("opencode"),
         label: "OpenCode",
@@ -48,6 +51,7 @@ describe("localModelAgentChoices", () => {
     const recommended = (providers: Parameters<typeof localModelAgentChoices>[1]) =>
       localModelAgentChoices(both, providers, "rtx").find((choice) => choice.recommended)?.label;
     expect(recommended([{ driver: codex, installed: true, enabled: true }])).toBe("Pi");
+    expect(recommended([{ driver: omp, installed: true, enabled: true }])).toBe("OMP");
     expect(
       localModelAgentChoices(both, [{ driver: pi, installed: false, enabled: true }], "rtx")[0]
         ?.unavailableReason,
@@ -57,11 +61,60 @@ describe("localModelAgentChoices", () => {
     expect(
       recommended([
         { driver: pi, installed: false, enabled: true },
+        { driver: omp, installed: false, enabled: true },
         { driver: ProviderDriverKind.make("opencode"), installed: false, enabled: true },
         { driver: codex, installed: true, enabled: true },
       ]),
     ).toBe("Codex");
   });
+});
+
+it("offers quick setup only for one confirmed loopback model and an installed agent", () => {
+  const server = {
+    baseUrl: "http://localhost:11434/v1",
+    status: "ready",
+    apiProtocols: ["chat-completions"],
+    models: [{ id: "qwen", capabilities: { tools: true } }],
+  } as const;
+  const [agent] = localModelAgentChoices(
+    server,
+    [{ driver: pi, enabled: true, installed: true }],
+    "Mac",
+  );
+  const plan = planLocalModelSetup({
+    settings: { inferenceServers: {}, providerInstances: {} },
+    server,
+    driver: pi,
+    agentLabel: "Pi",
+    machineLabel: "Mac",
+  });
+  expect(canQuickSetupLocalModel([server], agent!, plan!)).toBe(true);
+  for (const variant of [
+    { ...server, baseUrl: "https://remote.test/v1" },
+    { ...server, baseUrl: "http://user:password@localhost:11434/v1" },
+    { ...server, baseUrl: "file://localhost/v1" },
+    { ...server, status: "needs-key" as const },
+    { ...server, models: [{ id: "qwen" }] },
+    { ...server, models: [{ id: "qwen", capabilities: { tools: false } }] },
+    { ...server, models: [...server.models, { id: "other" }] },
+  ]) {
+    expect(canQuickSetupLocalModel([variant], agent!, plan!)).toBe(false);
+  }
+  expect(canQuickSetupLocalModel([server, server], agent!, plan!)).toBe(false);
+  expect(canQuickSetupLocalModel([server], { ...agent!, unchecked: true }, plan!)).toBe(false);
+  expect(canQuickSetupLocalModel([server], { ...agent!, experimental: true }, plan!)).toBe(false);
+  expect(canQuickSetupLocalModel([{ ...server, registeredServerId: rtx }], agent!, plan!)).toBe(
+    false,
+  );
+  const existing = { baseUrl: server.baseUrl, enabled: true, apiKey: "" };
+  expect(canQuickSetupLocalModel([server], agent!, plan!, existing)).toBe(true);
+  for (const config of [
+    { ...existing, enabled: false },
+    { ...existing, fallbackServerId: rtx },
+    { ...existing, baseUrl: "https://remote.test/v1" },
+  ]) {
+    expect(canQuickSetupLocalModel([server], agent!, plan!, config)).toBe(false);
+  }
 });
 
 describe("planLocalModelSetup", () => {
@@ -150,6 +203,14 @@ describe("planLocalModelSetup", () => {
 });
 
 describe("linkedModelSlug", () => {
+  it("only selects the requested gateway for quick setup and local-only mode", () => {
+    const models = [{ slug: "cloud/qwen" }, { slug: "qwen" }];
+    expect(linkedModelSlug(models, rtx, "qwen", true)).toBeUndefined();
+    expect(linkedModelSlug([...models, { slug: "f4-rtx/qwen" }], rtx, "qwen", true)).toBe(
+      "f4-rtx/qwen",
+    );
+  });
+
   it("prefers the gateway's entry over the agent's own config for the same model", () => {
     expect(
       linkedModelSlug(

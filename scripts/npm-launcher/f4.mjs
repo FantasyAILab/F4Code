@@ -24,6 +24,8 @@ function f4Home() {
 
 const isTransient = (status) => status === 408 || status === 429 || status >= 500;
 
+const missingArchive = `Could not download the f4 ${version} CLI archive. Build from source at https://github.com/melonlee/f4code/blob/main/docs/user/install.md#build-from-source`;
+
 async function get(url) {
   let response;
   for (let attempt = 1; ; attempt++) {
@@ -36,11 +38,7 @@ async function get(url) {
     }
     await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** (attempt - 1)));
   }
-  if (response.status === 404) {
-    throw new Error(
-      `${url} does not exist yet. If ${version} was just released, try again in a few minutes.`,
-    );
-  }
+  if (response.status === 404) throw new Error(missingArchive);
   if (!response.ok) throw new Error(`GET ${url} returned HTTP ${response.status}`);
   return response;
 }
@@ -78,7 +76,7 @@ async function download(url, file) {
 async function install(dir, key) {
   const archive = `f4-${version}-${key}.${process.platform === "win32" ? "zip" : "tar.gz"}`;
   const base = (
-    process.env.F4CODE_RELEASE_BASE_URL || "https://github.com/pingdotgg/t3code/releases/download"
+    process.env.F4CODE_RELEASE_BASE_URL || "https://github.com/melonlee/f4code/releases/download"
   ).replace(/\/+$/, "");
   const sums = await (await get(`${base}/v${version}/SHA256SUMS`)).text();
   const expected = /^([0-9a-f]{64})\s+\*?(.+)$/im;
@@ -86,7 +84,7 @@ async function install(dir, key) {
     .split(/\r?\n/)
     .map((l) => expected.exec(l.trim()))
     .find((m) => m && m[2] === archive);
-  if (!line) throw new Error(`${archive} is not listed in the release's SHA256SUMS`);
+  if (!line) throw new Error(missingArchive);
 
   // Stage beside the destination and rename atomically to avoid half-installed versions.
   fs.mkdirSync(path.dirname(dir), { recursive: true });
@@ -108,7 +106,7 @@ async function install(dir, key) {
       path.join(staging, process.platform === "win32" ? "f4.exe" : "f4"),
       ["--version"],
       {
-        stdio: ["ignore", "ignore", "pipe"],
+        stdio: ["ignore", "pipe", "pipe"],
         encoding: "utf8",
         timeout: 30_000,
         killSignal: "SIGKILL",
@@ -121,6 +119,9 @@ async function install(dir, key) {
           validate.stderr?.trim() ||
           `--version exited with ${validate.signal || validate.status}`,
       );
+    }
+    if (validate.stdout.trim() !== `f4 v${version}`) {
+      throw executableError(key, `version mismatch for ${archive}, expected f4 v${version}`);
     }
     fs.writeFileSync(path.join(staging, ".install-complete"), `${version}\n`);
     publish(staging, dir);
@@ -179,7 +180,7 @@ async function main() {
   if (!SUPPORTED.includes(key)) {
     throw new Error(
       `no F4code CLI build is available for ${key} (supported: ${SUPPORTED.join(", ")}).\n` +
-        "The desktop app is at https://github.com/pingdotgg/t3code/releases",
+        "The desktop app is at https://github.com/melonlee/f4code/releases",
     );
   }
   const dir = path.join(f4Home(), "runtime", "versions", version);

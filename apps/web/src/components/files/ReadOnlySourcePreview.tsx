@@ -9,7 +9,8 @@ import { resolveDiffThemeName } from "~/lib/diffRendering";
 import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 
 import { FILE_LINK_REVEAL_UNSAFE_CSS } from "./fileSurfaceChrome";
-import { SourceSelection } from "./sourceSelection";
+import { FileSelectionToolbar } from "./FileSelectionToolbar";
+import { SourceSelection, type FileQuote } from "./sourceSelection";
 
 // The diff surface fades a file in as it mounts; a preview appears at once, as the editable view does.
 const READ_ONLY_SOURCE_UNSAFE_CSS = `${FILE_LINK_REVEAL_UNSAFE_CSS}
@@ -22,6 +23,7 @@ export default function ReadOnlySourcePreview(props: {
   readonly name: string;
   readonly text: string;
   readonly cacheKey?: string;
+  readonly onQuote?: ((quote: FileQuote) => void) | undefined;
   readonly onPostRender?: FileOptions<unknown, undefined>["onPostRender"];
   /** A preview's own wrap toggle; omitted follows the word wrap setting. */
   readonly wordWrap?: boolean;
@@ -114,6 +116,15 @@ export default function ReadOnlySourcePreview(props: {
         if (root) selection.sync(root, text);
       }}
     >
+      {props.onQuote ? (
+        <FileSelectionToolbar
+          key={props.name}
+          surface={wrapper}
+          text={text}
+          readSelection={(root) => selection.quote(root, text)}
+          onQuote={props.onQuote}
+        />
+      ) : null}
       <StyledDiffCodeView<unknown>
         // Not keyed on the text: a file that grows or finishes downloading keeps its scroll position.
         key={`${props.name}:${resolvedTheme}`}

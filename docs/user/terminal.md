@@ -41,6 +41,12 @@ without leaving terminal input. Ctrl+Shift+Home and Ctrl+Shift+End jump to the
 start and latest output; use Cmd instead of Ctrl on macOS. Full-screen terminal
 programs keep these navigation keys.
 
+To search the terminal and its scrollback, choose **Find in terminal** from the
+context menu or press Cmd+F on macOS or Ctrl+Shift+F on Windows and Linux.
+Enter moves to the next match and Shift+Enter to the previous one. Escape
+returns focus to the terminal. Search ignores case and looks at one display row
+at a time, so it cannot match across a wrapped line.
+
 To copy all retained output, choose Select all in the terminal's context menu,
 then copy. Cmd+A on macOS and Ctrl+Shift+A elsewhere select the same output.
 Ctrl+A still moves to the beginning of shell input on Windows and Linux.

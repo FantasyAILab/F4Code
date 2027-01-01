@@ -222,6 +222,7 @@ it.effect.each([
           capabilities: new Set(["device"] as const),
         }),
         Effect.provideService(McpSchema.McpServerClient, client),
+        Effect.withSpan("in-process tool"),
         Effect.withTracer(traced.tracer),
       );
       expect(result.isError).toBe(true);
@@ -233,11 +234,9 @@ it.effect.each([
       // The tool's span names it, never its arguments.
       expect(
         traced.spans
-          .filter((span) => span.name.startsWith("mcp.tool."))
+          .filter((span) => span.name === "in-process tool")
           .map((span) => Object.fromEntries(span.attributes)),
-      ).toEqual([
-        { "rpc.system": "mcp", "rpc.method": "tools/call", "mcp.tool.name": "device_screenshot" },
-      ]);
+      ).toEqual([{ "gen_ai.tool.name": "device_screenshot" }]);
     }).pipe(
       Effect.provide(
         McpHttpServer.layerDeviceToolkit.pipe(
@@ -988,7 +987,7 @@ it.effect("bounds page text made of wide characters before dropping locators", (
   ).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("terminates HTTP MCP sessions with DELETE", () =>
+it.effect("starts MCP on first authorized use and terminates sessions with DELETE", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const token = "providerTokenWithoutDots";
@@ -1004,7 +1003,13 @@ it.effect("terminates HTTP MCP sessions with DELETE", () =>
         capabilities: new Set(["orchestration"]),
         issuedAt: 1,
       };
-      const layerServer = McpHttpServer.layerMcpTransport(Layer.empty).pipe(
+      let starts = 0;
+      const registration = Layer.effectDiscard(
+        Effect.sync(() => {
+          starts++;
+        }),
+      );
+      const layerServer = McpHttpServer.layerMcpTransport(registration).pipe(
         Layer.provide(ServerSettings.layerTest()),
         Layer.provide(
           Layer.mock(McpSessionRegistry.McpSessionRegistry)({
@@ -1025,14 +1030,23 @@ it.effect("terminates HTTP MCP sessions with DELETE", () =>
         HttpClient.mapRequest(HttpClientRequest.bearerToken(token)),
       );
 
-      const initializeResponse = yield* httpClient.post("/mcp", {
+      expect(starts).toBe(0);
+      expect((yield* (yield* HttpClient.HttpClient).post("/mcp")).status).toBe(401);
+      expect(starts).toBe(0);
+      const initialize = httpClient.post("/mcp", {
         headers: { accept: "application/json, text/event-stream" },
         body: HttpBody.text(
           `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"mcp-test","version":"1.0.0"}}}`,
           "application/json",
         ),
       });
+      const [initializeResponse, concurrent] = yield* Effect.all([initialize, initialize], {
+        concurrency: "unbounded",
+      });
+      expect(starts).toBe(1);
+      expect(concurrent.status).toBe(200);
       const sessionId = initializeResponse.headers["mcp-session-id"];
+      expect(concurrent.headers["mcp-session-id"]).not.toBe(sessionId);
       expect(initializeResponse.status).toBe(200);
       expect(sessionId).not.toBeNull();
 
@@ -1060,6 +1074,7 @@ it.effect("terminates HTTP MCP sessions with DELETE", () =>
         ),
       });
       expect(reusedSessionResponse.status).toBe(404);
+      expect(starts).toBe(1);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
@@ -1322,12 +1337,13 @@ it.effect("admits provider and OAuth client credentials and points only clients 
 
       expect((yield* call(providerToken)).status).toBe(200);
       // The tool gets its own span, without its arguments, which starts once authentication has ended.
-      const toolSpan = traced.spans.find((span) => span.name === "mcp.tool.probe");
-      expect(Object.fromEntries(toolSpan?.attributes ?? [])).toEqual({
-        "rpc.system": "mcp",
-        "rpc.method": "tools/call",
-        "mcp.tool.name": "probe",
+      const toolSpan = traced.spans.find((span) => span.name === "tools/call probe");
+      expect(Object.fromEntries(toolSpan?.attributes ?? [])).toMatchObject({
+        "mcp.method.name": "tools/call",
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": "probe",
       });
+      expect(toolSpan?.attributes.has("gen_ai.tool.call.arguments")).toBe(false);
       const authSpan = traced.spans.find(
         (span) =>
           span.name === "McpHttpServer.authenticateRequest" && span.traceId === toolSpan?.traceId,
@@ -1365,7 +1381,7 @@ it.effect("admits provider and OAuth client credentials and points only clients 
       ).toEqual([[expect.stringContaining("unknown_or_expired_token")]]);
       expect(
         rejectedSpans.filter(
-          (span) => span.name.startsWith("mcp.tool.") || span.name.startsWith("McpServer."),
+          (span) => span.attributes.has("mcp.method.name") || span.name.startsWith("McpServer."),
         ),
       ).toEqual([]);
 

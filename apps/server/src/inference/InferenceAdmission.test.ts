@@ -80,6 +80,38 @@ it.effect("serves interactive before scheduled before background, FIFO within a 
   }),
 );
 
+it.effect("keeps progress on its live slot even when the thread retries on the same server", () =>
+  Effect.gen(function* () {
+    const { admission, lastQueue } = yield* setup();
+    const ticket = {
+      serverId: server,
+      purpose: "interactive",
+      threadId: ThreadId.make("chat"),
+    } as const;
+    const first = yield* Scope.make();
+    const report = yield* admission
+      .admit({ ...ticket, fallbackFrom: InferenceServerId.make("spark") })
+      .pipe(Scope.provide(first));
+    yield* report({ ttftMs: 12, decodeTokensPerSecond: 19 });
+    expect((yield* lastQueue)?.active).toEqual([
+      {
+        threadId: "chat",
+        purpose: "interactive",
+        fallbackFrom: "spark",
+        ttftMs: 12,
+        decodeTokensPerSecond: 19,
+      },
+    ]);
+    yield* Scope.close(first, Exit.void);
+    const second = yield* Scope.make();
+    yield* admission.admit(ticket).pipe(Scope.provide(second));
+    yield* report({ ttftMs: 15 });
+    expect((yield* lastQueue)?.active).toEqual([{ threadId: "chat", purpose: "interactive" }]);
+    yield* Scope.close(second, Exit.void);
+    expect((yield* lastQueue)?.active).toEqual([]);
+  }),
+);
+
 it.effect("promotes background work that has waited past the aging threshold", () =>
   Effect.gen(function* () {
     const { request, order } = yield* setup(1);

@@ -356,7 +356,7 @@ describe("filterComposerPullRequestMatches", () => {
       host: "github.com",
       number: 8987,
       projectId: "project-1",
-      repository: "F4Tools/F4Code",
+      repository: "F4Code/F4Code",
       updatedAt: "2026-09-03T12:00:00.000Z",
     },
     {

@@ -8,6 +8,7 @@ import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import { useFullFileMarkdown, useFullFileText } from "./fullFileText";
 import { FULL_TEXT_MAX_BYTES } from "./largeTextProtocol";
+import type { FileQuote } from "./sourceSelection";
 import SourceFilePreview from "./ReadOnlySourcePreview";
 
 const LargeTextViewer = lazy(() => import("./LargeTextViewer"));
@@ -29,6 +30,7 @@ export default function LargeFilePreview(props: {
   readonly workspaceMutationId: string | null;
   readonly copyContents: RefObject<(() => Promise<string>) | null>;
   readonly onRetry: () => void;
+  readonly onQuote?: ((quote: FileQuote) => void) | undefined;
   readonly onPostRender?: FileOptions<unknown, undefined>["onPostRender"];
   readonly revealLine: number | null;
   readonly revealRequestId: number;
@@ -63,6 +65,7 @@ function FullTextPreview(props: Parameters<typeof LargeFilePreview>[0]) {
         <SourceFilePreview
           name={props.name}
           text={file.text}
+          onQuote={props.onQuote}
           onPostRender={props.onPostRender}
           wordWrap={props.wordWrap}
           tokenizeMaxLength={highlight ? Number.POSITIVE_INFINITY : 0}

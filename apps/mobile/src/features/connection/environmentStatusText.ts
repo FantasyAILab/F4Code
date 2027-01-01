@@ -6,10 +6,7 @@ import {
   type EnvironmentConnectionPhase,
   type EnvironmentConnectionPresentation,
 } from "@f4code/client-runtime/connection";
-import {
-  BearerConnectionTarget,
-  PrimaryConnectionTarget,
-} from "@f4code/client-runtime/connection";
+import { BearerConnectionTarget, PrimaryConnectionTarget } from "@f4code/client-runtime/connection";
 import * as Option from "effect/Option";
 import type { MarkedText } from "@f4code/client-runtime/errors";
 

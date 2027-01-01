@@ -1,3 +1,4 @@
+import { allowsInference, hasLoopbackGateway } from "../inference/localInference.ts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,7 +16,6 @@ import {
 import * as DateTime from "effect/DateTime";
 import { exhaustedUsageWindow } from "@f4code/shared/usageLimits";
 import {
-  defaultTextGenerationModel,
   fallbackTextGenerationModelSelection,
   isImplicitTextGenerationSelection,
   localTextGenerationModelSelection,
@@ -103,7 +103,7 @@ export const make = Effect.gen(function* () {
     const textGeneratorId = requested.instanceId;
     const textGeneratorCannotRun =
       textGenerator !== undefined && operation === "generateReviewGuide";
-    const snapshots = orderProviderSnapshots(
+    const allSnapshots = orderProviderSnapshots(
       yield* registry.listInstances.pipe(
         Effect.flatMap((instances) =>
           Effect.forEach(instances, (instance) => instance.snapshot.getSnapshot),
@@ -120,15 +120,25 @@ export const make = Effect.gen(function* () {
           }),
       ),
     );
-    if (textGenerator !== undefined && !textGeneratorCannotRun) {
+    if (textGenerator !== undefined && !textGeneratorCannotRun && !settings.localInferenceOnly) {
       return yield* invoke(
         TextGenerationOperations.fromRunner("TextGenerator", textGenerator),
         requested,
       );
     }
+    const snapshots = settings.localInferenceOnly
+      ? allSnapshots.map((provider) => ({
+          ...provider,
+          models: provider.models.filter(({ slug }) =>
+            allowsInference(settings, { instanceId: provider.instanceId, model: slug }),
+          ),
+        }))
+      : allSnapshots;
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     const canRun = (provider: ServerProvider, model: string) =>
       provider.enabled &&
+      (!settings.localInferenceOnly ||
+        hasLoopbackGateway(settings, settings.providerInstances[provider.instanceId])) &&
       resolveProjectProviderInstanceEnabled(settings, projectId ?? null, provider.instanceId) &&
       provider.installed &&
       provider.auth.status !== "unauthenticated" &&
@@ -138,7 +148,7 @@ export const make = Effect.gen(function* () {
       (operation !== "generateReviewGuide" || INVESTIGATING_DRIVERS.has(provider.driver)) &&
       !exhaustedUsageWindow(provider, now, model);
     // "Local models only" holds even before any instance is marked local.
-    const localPolicy = settings.textGenerationFallback !== "any";
+    const localPolicy = settings.localInferenceOnly || settings.textGenerationFallback !== "any";
     const noLocalModel = new TextGenerationError({
       operation,
       detail:
@@ -161,14 +171,17 @@ export const make = Effect.gen(function* () {
 
     const selected = snapshots.find((provider) => provider.instanceId === selection.instanceId);
     const selectedDisabled = selected?.enabled === false;
+    const modelUnsupported =
+      selected?.models.find((model) => model.slug === selection.model)?.supportsTextGeneration ===
+      false;
     // Only a failed probe counts: a pending one is also not installed yet.
     const unusable =
+      !allowsInference(settings, selection) ||
       textGeneratorCannotRun ||
       selectedDisabled ||
       (selected?.enabled === true &&
         (!isProviderTextGenerationCapable(selected) ||
-          selected.models.find((model) => model.slug === selection.model)
-            ?.supportsTextGeneration === false ||
+          modelUnsupported ||
           (selected.status === "error" &&
             (!selected.installed || selected.auth.status === "unauthenticated")))) ||
       (operation === "generateReviewGuide" &&
@@ -176,7 +189,12 @@ export const make = Effect.gen(function* () {
         !INVESTIGATING_DRIVERS.has(selected.driver));
     if (unusable || exhaustedUsageWindow(selected, now, selection.model)) {
       const usableElsewhere = (provider: ServerProvider, model: string) =>
-        provider.instanceId !== selection.instanceId &&
+        (provider.instanceId !== selection.instanceId ||
+          (modelUnsupported &&
+            settings.defaultModelSelection?.instanceId === selection.instanceId &&
+            settings.defaultModelSelection.model === selection.model &&
+            model !== "" &&
+            model !== selection.model)) &&
         canRun(provider, model) &&
         (model === "" ||
           provider.models.find((candidate) => candidate.slug === model)?.supportsTextGeneration !==
@@ -189,12 +207,9 @@ export const make = Effect.gen(function* () {
             ) ??
             fallbackTextGenerationModelSelection(
               settings.providerInstances,
-              (instanceId, driver) => {
+              (instanceId, _driver, model) => {
                 const provider = snapshots.find((candidate) => candidate.instanceId === instanceId);
-                return (
-                  provider !== undefined &&
-                  usableElsewhere(provider, defaultTextGenerationModel(driver))
-                );
+                return provider !== undefined && usableElsewhere(provider, model);
               },
               {
                 includeConfiguredInstances: true,
@@ -206,7 +221,7 @@ export const make = Effect.gen(function* () {
       if (fallback !== null) {
         selection = fallback;
         substituted = true;
-      } else if (localPolicy || operation !== "generateReviewGuide") return yield* noLocalModel;
+      } else if (localPolicy) return yield* noLocalModel;
     }
     // Only a selection F4 chose; one the user picked keeps the options they gave it.
     if (substituted) {
@@ -227,6 +242,7 @@ export const make = Effect.gen(function* () {
           "No text generation provider is available. Enable a provider that can generate text in Settings → Providers.",
       });
     }
+    if (!allowsInference(settings, selection)) return yield* noLocalModel;
     return yield* installationGate.execute(
       selection.instanceId,
       resolveInstance(registry, operation, selection.instanceId).pipe(

@@ -1,3 +1,6 @@
+import { AuthProvidersManageScope } from "@f4code/contracts";
+import { useEnvironmentScope } from "../../state/session";
+import { useGT, useMessages } from "gt-react";
 import type {
   EnvironmentId,
   InferenceServerConfig,
@@ -45,6 +48,7 @@ import { knownServerModelIds } from "./localModelSetup.logic";
 import { UseLocalModelDialog } from "./UseLocalModelDialog";
 import {
   describeInferenceModelContext,
+  describeInferenceModelTools,
   describeInferencePromptCache,
   describeInferenceServerFallback,
   describeInferenceServerLoad,
@@ -71,9 +75,6 @@ import { useSettingsScope } from "./SettingsScopeContext";
 import { useSearchableSetting } from "./settingsSearch";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 
-const EMPTY_STATE =
-  "Register the model servers on this machine or your network (Ollama, LM Studio, llama.cpp, vLLM, SGLang). localhost means the machine running this environment.";
-
 const STATUS_BADGE_VARIANTS = {
   checking: "outline",
   ready: "success",
@@ -96,6 +97,7 @@ export function InferenceSettingsPanel({
   /** Clears the link's request once its dialog closes, so the same link works again. */
   readonly onLinkHandled?: () => void;
 }) {
+  const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const { scope, environment } = useSettingsScope();
   // Servers without inference support (such as upstream's release) omit the snapshot field.
@@ -106,11 +108,15 @@ export function InferenceSettingsPanel({
       {environment?.connection.phase === "connected" && lacksInference ? (
         <SettingsSection {...searchableSetting("inference-servers")}>
           <SettingsRow
-            title={`${environment.label} runs a F4code server without inference servers.`}
+            title={gt("{environment} runs a F4code server without inference servers.", {
+              environment: environment.label,
+            })}
             description={
               environment.entry.target._tag === "SshConnectionTarget"
-                ? "Restart this app to install its own server there. It updates SSH machines each time it connects."
-                : "Install this app's server on that machine to use model servers there."
+                ? gt(
+                    "Restart this app to install its own server there. It updates SSH machines each time it connects.",
+                  )
+                : gt("Install this app's server on that machine to use model servers there.")
             }
           />
         </SettingsSection>
@@ -126,8 +132,8 @@ export function InferenceSettingsPanel({
       ) : (
         <SettingsSection {...searchableSetting("inference-servers")}>
           <SettingsRow
-            title="No environment connected."
-            description="Connect an environment to register the model servers it can reach."
+            title={gt("No environment connected.")}
+            description={gt("Connect an environment to register the model servers it can reach.")}
           />
         </SettingsSection>
       )}
@@ -162,6 +168,12 @@ function EnvironmentInferenceServers({
     }),
   });
   const readOnly = access.kind !== "editable" || projectScoped;
+  const gt = useGT();
+  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const localOnly = useEnvironmentSettings(
+    environmentId,
+    (settings) => settings.localInferenceOnly,
+  );
   const servers = useEnvironmentSettings(environmentId, (settings) => settings.inferenceServers);
   const snapshots =
     useAtomValue(serverEnvironment.inferenceServersValueAtom(environmentId)) ?? NO_SNAPSHOTS;
@@ -246,37 +258,57 @@ function EnvironmentInferenceServers({
                 onClick={() => void refreshAll()}
               >
                 <RefreshIcon refreshing={refreshing} />
-                {refreshing ? "Checking" : "Refresh"}
+                {refreshing ? gt("Checking") : gt("Refresh")}
               </Button>
             ) : null}
             {!readOnly && canDiscover ? (
               <Button size="xs" variant="outline" onClick={() => setLocalSetupRequested(true)}>
                 <SearchIcon className="size-3" aria-hidden />
-                Find servers
+                {gt("Find servers")}
               </Button>
             ) : null}
             {!readOnly ? (
               <Button size="xs" variant="outline" onClick={() => setDialog({ mode: "add" })}>
                 <PlusIcon className="size-3" aria-hidden />
-                Add server
+                {gt("Add server")}
               </Button>
             ) : null}
           </div>
         }
       >
+        {localOnly !== undefined ? (
+          <SettingsRow
+            title={gt("Local inference only")}
+            description={gt(
+              "Limit new chats and background writing to models served on this machine through F4code. Tools and local proxies can still use the network.",
+            )}
+            control={
+              <Switch
+                aria-label={gt("Local inference only")}
+                checked={localOnly}
+                disabled={readOnly || !canManageProviders}
+                onCheckedChange={(checked) =>
+                  void updateSettings({ localInferenceOnly: Boolean(checked) })
+                }
+              />
+            }
+          />
+        ) : null}
         {projectScoped ? (
           <p className="px-4 pt-3 text-xs text-muted-foreground">
-            Environment-wide setting. Select an environment to change it.
+            {gt("Environment-wide setting. Select an environment to change it.")}
           </p>
         ) : null}
         {entries.length === 0 ? (
           <SettingsRow
-            title="No model servers yet."
-            description={EMPTY_STATE}
+            title={gt("No model servers yet.")}
+            description={gt(
+              "Register the model servers on this machine or your network (Ollama, LM Studio, llama.cpp, vLLM, SGLang). localhost means the machine running this environment.",
+            )}
             control={
               !readOnly && canDiscover ? (
                 <Button size="sm" onClick={() => setLocalSetupRequested(true)}>
-                  Find local models
+                  {gt("Find local models")}
                 </Button>
               ) : null
             }
@@ -322,13 +354,26 @@ function EnvironmentInferenceServers({
                       baseUrl: offer.baseUrl,
                     },
                     note: offer.needsKey
-                      ? `Copied from ${origin.label}; enter its API key again.`
-                      : `Copied from ${origin.label}.`,
+                      ? gt("Copied from {machine}. Enter its API key again.", {
+                          machine: origin.label,
+                        })
+                      : gt("Copied from {machine}.", { machine: origin.label }),
                   })
                 }
               />
             ))}
       </SettingsSection>
+      {otherMachines.length > 0 && !projectScoped ? (
+        <SettingsSection title={gt("Connected machines")}>
+          {[environment, ...otherMachines].map((machine) => (
+            <InferenceMachine
+              key={machine.environmentId}
+              machine={machine}
+              selected={machine.environmentId === environmentId}
+            />
+          ))}
+        </SettingsSection>
+      ) : null}
       {finding !== null && !readOnly && servers?.[finding] ? (
         <FindInferenceServerDialog
           environmentId={environmentId}
@@ -374,6 +419,62 @@ function EnvironmentInferenceServers({
   );
 }
 
+function InferenceMachine({
+  machine,
+  selected,
+}: {
+  readonly machine: EnvironmentPresentation;
+  readonly selected: boolean;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const { selectScope } = useSettingsScope();
+  const snapshots = useAtomValue(
+    serverEnvironment.inferenceServersValueAtom(machine.environmentId),
+  );
+  return (
+    <SettingsRow
+      title={machine.label}
+      status={
+        <div className="grid gap-1 wrap-anywhere tabular-nums">
+          {snapshots?.length ? (
+            snapshots.map((snapshot) => (
+              <p key={snapshot.id}>
+                {[
+                  snapshot.displayName,
+                  snapshot.enabled
+                    ? INFERENCE_SERVER_STATUS_LABELS[snapshot.status]
+                    : gt("Disabled"),
+                  snapshot.enabled ? describeInferenceServerLoad(snapshot, messages) : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            ))
+          ) : (
+            <p>{gt("No inference servers registered.")}</p>
+          )}
+        </div>
+      }
+      control={
+        selected ? (
+          <Badge variant="outline" size="sm">
+            {gt("Selected")}
+          </Badge>
+        ) : (
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => selectScope({ machine: machine.environmentId })}
+          >
+            {gt("View servers")}
+          </Button>
+        )
+      }
+    />
+  );
+}
+
 /** Servers registered on another connected machine that this one lacks, each one click to add. */
 function InferenceServerOffersFrom({
   origin,
@@ -386,6 +487,7 @@ function InferenceServerOffersFrom({
   readonly targetLabel: string;
   readonly onAdd: (offer: InferenceServerOffer) => void;
 }) {
+  const gt = useGT();
   const originServers = useEnvironmentSettings(
     origin.environmentId,
     (settings) => settings.inferenceServers,
@@ -397,12 +499,15 @@ function InferenceServerOffersFrom({
   return offers.map((offer) => (
     <SettingsRow
       key={offer.id}
-      title={`${offer.name} on ${origin.label}`}
-      description={`Use it from ${targetLabel} at ${offer.baseUrl}.`}
+      title={gt("{server} on {machine}", { server: offer.name, machine: origin.label })}
+      description={gt("Use it from {machine} at {url}.", {
+        machine: targetLabel,
+        url: offer.baseUrl,
+      })}
       control={
         <Button size="xs" variant="outline" onClick={() => onAdd(offer)}>
           <PlusIcon className="size-3" aria-hidden />
-          Add here
+          {gt("Add here")}
         </Button>
       }
     />
@@ -438,11 +543,13 @@ function InferenceServerRow({
   readonly onEnabledChange: (enabled: boolean) => void;
   readonly onRemove: () => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const name = inferenceServerDisplayName(id, config);
   const current = config.enabled && snapshot?.enabled ? snapshot : undefined;
   const down = current?.status === "unreachable" || current?.status === "error";
-  const load = current ? describeInferenceServerLoad(current) : null;
-  const promptCache = current ? describeInferencePromptCache(current) : null;
+  const load = current ? describeInferenceServerLoad(current, messages) : null;
+  const promptCache = current ? describeInferencePromptCache(current, messages) : null;
   const details = inferenceServerDetails(config, current, fallback);
   return (
     <SettingsRow
@@ -451,7 +558,7 @@ function InferenceServerRow({
           <span className="min-w-0 wrap-anywhere">{name}</span>
           {!config.enabled ? (
             <Badge variant="outline" size="sm">
-              Disabled
+              {gt("Disabled")}
             </Badge>
           ) : current ? (
             <Badge variant={STATUS_BADGE_VARIANTS[current.status]} size="sm">
@@ -469,16 +576,16 @@ function InferenceServerRow({
               {down && !readOnly ? (
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   <Button size="xs" variant="outline" onClick={onCheckAgain}>
-                    Check again
+                    {gt("Check again")}
                   </Button>
                   {onFind ? (
                     <Button size="xs" variant="outline" onClick={onFind}>
                       <SearchIcon className="size-3" aria-hidden />
-                      Find server
+                      {gt("Find server")}
                     </Button>
                   ) : null}
                   <Button size="xs" variant="outline" onClick={onEdit}>
-                    Change address
+                    {gt("Change address")}
                   </Button>
                 </div>
               ) : null}
@@ -508,6 +615,7 @@ function InferenceServerRow({
                       <li key={model.id} className="wrap-anywhere">
                         <span className="font-mono text-foreground">{model.id}</span>
                         {context ? ` · ${context}` : null}
+                        {` · ${describeInferenceModelTools(model, messages)}`}
                         <InferenceModelImages
                           environmentId={environmentId}
                           serverId={id}
@@ -519,11 +627,11 @@ function InferenceServerRow({
                   })}
                 </ul>
               ) : current.status === "ready" ? (
-                <p>No models reported.</p>
+                <p>{gt("No models reported.")}</p>
               ) : null}
             </div>
           ) : (
-            "Not checked yet."
+            gt("Not checked yet.")
           )
         ) : null
       }
@@ -533,10 +641,10 @@ function InferenceServerRow({
             <Switch
               checked={config.enabled}
               onCheckedChange={(checked) => onEnabledChange(Boolean(checked))}
-              aria-label={`Use ${name}`}
+              aria-label={gt("Use {name}", { name })}
             />
             <Button size="xs" variant="ghost" onClick={onEdit}>
-              Edit
+              {gt("Edit")}
             </Button>
             <RemoveInferenceServerButton label={name} onConfirm={onRemove} />
           </div>
@@ -561,6 +669,7 @@ function InferenceModelImages({
   readonly model: InferenceServerModel;
   readonly canCheck: boolean;
 }) {
+  const gt = useGT();
   const check = useAtomCommand(serverEnvironment.checkInferenceModelImages, {
     label: "check images",
   });
@@ -583,12 +692,16 @@ function InferenceModelImages({
   };
   return (
     <>
-      {image ? ` · ${image.supported ? "Reads images" : "Text only"}` : null}
+      {image ? ` · ${image.supported ? gt("Reads images") : gt("Text only")}` : null}
       {canCheck && (image === undefined || stale) ? (
         <>
           {" "}
           <Button size="xs" variant="ghost" disabled={checking} onClick={() => void runCheck()}>
-            {checking ? "Checking images" : image ? "Check images again" : "Check images"}
+            {checking
+              ? gt("Checking images")
+              : image
+                ? gt("Check images again")
+                : gt("Check images")}
           </Button>
         </>
       ) : null}
@@ -605,14 +718,14 @@ function InferenceServerProbeFreshness({
   readonly checkedAt: string;
   readonly probeIntervalMs: number;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
+  const read = () =>
+    describeInferenceServerProbeFreshness(checkedAt, probeIntervalMs, Date.now(), messages);
   const subscribe = (onChange: () => void) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
-      const delayMs = describeInferenceServerProbeFreshness(
-        checkedAt,
-        probeIntervalMs,
-        Date.now(),
-      )?.msUntilChange;
+      const delayMs = read()?.msUntilChange;
       if (delayMs === undefined || delayMs === null) return;
       timer = setTimeout(() => {
         onChange();
@@ -622,13 +735,16 @@ function InferenceServerProbeFreshness({
     schedule();
     return () => clearTimeout(timer);
   };
-  const read = () => describeInferenceServerProbeFreshness(checkedAt, probeIntervalMs, Date.now());
   const readLabel = () => read()?.label ?? null;
   const readStale = () => read()?.stale ?? false;
   const label = useSyncExternalStore(subscribe, readLabel, readLabel);
   const stale = useSyncExternalStore(subscribe, readStale, readStale);
   if (label === null) return null;
-  return stale ? <p className="text-warning">{label}, overdue</p> : <p>{label}</p>;
+  return stale ? (
+    <p className="text-warning">{gt("{label}, overdue", { label })}</p>
+  ) : (
+    <p>{label}</p>
+  );
 }
 
 function InferenceServerRequestHealth({
@@ -638,6 +754,7 @@ function InferenceServerRequestHealth({
   readonly environmentId: EnvironmentId;
   readonly serverId: InferenceServerId;
 }) {
+  const gt = useGT();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const summary = AsyncResult.getOrElse(
     useAtomValue(inferenceUsageAtom({ environmentId, window: USAGE_WINDOW })),
@@ -645,13 +762,20 @@ function InferenceServerRequestHealth({
   );
   if (summary === null) return null;
   const health = inferenceServerRequestHealth(summary, serverId);
+  const failure = health.recentFailure;
+  const time = failure ? formatShortTimestamp(failure.at, timestampFormat) : null;
   return (
     <>
-      <p>Reports cached tokens: {health.reportsCachedTokens ? "yes" : "unknown"}</p>
-      {health.recentFailure ? (
+      <p>
+        {health.reportsCachedTokens
+          ? gt("Reports cached tokens: yes")
+          : gt("Reports cached tokens: unknown")}
+      </p>
+      {failure && time !== null ? (
         <p>
-          Last request {health.recentFailure.status} at{" "}
-          {formatShortTimestamp(health.recentFailure.at, timestampFormat)}
+          {failure.status === "failed"
+            ? gt("Last request failed at {time}", { time })
+            : gt("Last request rejected at {time}", { time })}
         </p>
       ) : null}
     </>
@@ -665,24 +789,27 @@ function RemoveInferenceServerButton({
   readonly label: string;
   readonly onConfirm: () => void;
 }) {
+  const gt = useGT();
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button size="xs" variant="ghost" onClick={() => setOpen(true)}>
-        Remove
+        {gt("Remove")}
       </Button>
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove {label}?</AlertDialogTitle>
+            <AlertDialogTitle>{gt("Remove {label}?", { label })}</AlertDialogTitle>
             <AlertDialogDescription>
-              Its API key is deleted from this environment. Provider instances linked to it show a
-              warning until you link them elsewhere, and servers that fall back to it stop doing so.
-              The server itself is untouched.
+              {gt(
+                "Its API key is deleted from this environment. Provider instances linked to it show a warning until you link them elsewhere, and servers that fall back to it stop doing so. The server itself is untouched.",
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>Cancel</AlertDialogClose>
+            <AlertDialogClose render={<Button variant="outline" />}>
+              {gt("Cancel")}
+            </AlertDialogClose>
             <Button
               variant="destructive"
               onClick={() => {
@@ -690,7 +817,7 @@ function RemoveInferenceServerButton({
                 onConfirm();
               }}
             >
-              Remove server
+              {gt("Remove server")}
             </Button>
           </AlertDialogFooter>
         </AlertDialogPopup>

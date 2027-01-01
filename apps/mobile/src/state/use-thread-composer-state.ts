@@ -7,7 +7,10 @@ import { readEnvironmentScope } from "./session";
 import { useAtomValue } from "@effect/atom-react";
 import { compactBeforeSendTokens } from "@f4code/client-runtime/state/context-window";
 import { threadRuntimeIsActive } from "@f4code/client-runtime/state/shell";
-import { threadSteersDuringCompaction } from "@f4code/client-runtime/state/thread-workflows";
+import {
+  latestForkTarget,
+  threadSteersDuringCompaction,
+} from "@f4code/client-runtime/state/thread-workflows";
 import { resolvePendingHandoff } from "@f4code/client-runtime/handoff";
 import {
   announcedRun,
@@ -97,7 +100,11 @@ import {
   useComposerDraft,
   useComposerDraftSettings,
 } from "./use-composer-drafts";
-import { isClearComposerCommand, parseSideChatCommand } from "@f4code/shared/composerTrigger";
+import {
+  isClearComposerCommand,
+  isForkComposerCommand,
+  parseSideChatCommand,
+} from "@f4code/shared/composerTrigger";
 import { orchestrationV2WorktreePending } from "@f4code/shared/orchestrationV2ThreadError";
 import {
   compactionBlocksSteering,
@@ -215,6 +222,7 @@ export function useThreadDraftForThread(input: {
 }
 
 export function useThreadComposerState(input: {
+  readonly forkFromResponse?: (target: NonNullable<ReturnType<typeof latestForkTarget>>) => void;
   /** Forks the thread into a side chat that gets `message`; resolves false when it did not start. */
   readonly startSideChat: (
     source: ScopedThreadRef,
@@ -255,6 +263,13 @@ export function useThreadComposerState(input: {
   const dispatchingQueuedMessageId =
     selectedThreadQueuedMessages.find((message) => dispatchingQueuedMessageIds[message.messageId])
       ?.messageId ?? null;
+  const forkTarget =
+    selectedEnvironmentRuntime?.connectionState === "connected" && selectedThreadCreation === null
+      ? latestForkTarget(selectedThreadProjection?.projection ?? null)
+      : null;
+  const forkFromResponse = input.forkFromResponse;
+  const forkLatest =
+    forkTarget && forkFromResponse ? () => forkFromResponse(forkTarget) : undefined;
   const selectedThreadMessages = selectedThreadProjection?.projection.messages;
   const selectedThreadAttempts = selectedThreadProjection?.projection.attempts;
   const selectedThreadNodes = selectedThreadProjection?.projection.nodes;
@@ -751,6 +766,15 @@ export function useThreadComposerState(input: {
       }
       return null;
     }
+    if (beforeDispatch === undefined && isForkComposerCommand(text)) {
+      if (!forkLatest || attachments.length > 0 || draft.context !== undefined) {
+        Dialog.alert(m(msg("Use /fork on its own after an agent reply.")));
+        return null;
+      }
+      clearComposerDraftContent(threadKey);
+      forkLatest();
+      return null;
+    }
     // A redirect's text answers its approval, so /clear there is that text, not the command.
     if (
       beforeDispatch === undefined &&
@@ -769,9 +793,6 @@ export function useThreadComposerState(input: {
       alertModelUnavailable();
       return null;
     }
-    const provider = serverConfig?.providers.find(
-      (entry) => entry.instanceId === modelSelection.instanceId,
-    );
     if (beforeDispatch !== undefined) {
       const response = await beforeDispatch(
         text,
@@ -974,6 +995,7 @@ export function useThreadComposerState(input: {
   };
 
   return {
+    forkLatest,
     selectedThreadFeed,
     selectedThreadActivityRun,
     selectedThreadAnnouncedRun,

@@ -36,10 +36,12 @@ const snapshotOf = (
 const routing = (
   snapshots: ReadonlyArray<InferenceServerSnapshot> = [snapshotOf(rtx), snapshotOf(spark)],
   servers: Partial<ServerSettings["inferenceServers"]> = {},
+  localInferenceOnly = false,
 ) =>
   InferenceRouting.layer.pipe(
     Layer.provide([
       ServerSettingsService.layerTest({
+        localInferenceOnly,
         inferenceServers: {
           [rtx]: { baseUrl: "http://rtx.test/v1", apiKey: "rtx-key", fallbackServerId: spark },
           [spark]: { baseUrl: "http://spark1.test/v1", apiKey: "spark-key" },
@@ -72,6 +74,22 @@ const planIds = (input: Partial<InferenceRouting.RouteRequest> = {}) =>
     Effect.flatMap((service) => service.plan({ ...request, ...input })),
     Effect.map((targets) => targets.map((target) => target.serverId)),
   );
+
+it.effect(
+  "blocks pinned remote credentials, remote failover and remote response affinity in local mode",
+  () =>
+    Effect.gen(function* () {
+      const service = yield* InferenceRouting.InferenceRouting;
+      const local = { ...request.pinned, baseUrl: "http://[::1]:8080/v1" };
+      expect((yield* Effect.flip(service.plan(request))).reason).toBe("not_registered");
+      expect(yield* planIds({ pinned: local })).toEqual([rtx]);
+      yield* service.rememberResponse("remote", spark);
+      const failed = yield* Effect.flip(
+        service.plan({ ...request, pinned: local, previousResponseId: "remote" }),
+      );
+      expect(failed.reason).toBe("affinity_unavailable");
+    }).pipe(Effect.provide(routing(undefined, {}, true))),
+);
 
 it.effect("offers the fallback only with its own endpoint and key, after the primary", () =>
   Effect.gen(function* () {

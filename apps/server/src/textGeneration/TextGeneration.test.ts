@@ -1,5 +1,6 @@
 import {
   DEFAULT_SERVER_SETTINGS,
+  InferenceServerId,
   ProviderDriverKind,
   ProviderInstanceId,
   type ModelSelection,
@@ -118,6 +119,47 @@ const markedLocal = {
 const builtIn = DEFAULT_SERVER_SETTINGS.textGenerationModelSelection;
 
 describe("TextGeneration local-first routing", () => {
+  it.effect(
+    "blocks explicit cloud selections and manual local marks even with any-provider fallback",
+    () => {
+      const fixture = setup({
+        providers: [
+          snapshot(codex, "codex", ["cloud"]),
+          snapshot(piLocal, "pi", ["remote/m"], { inference: "local" }),
+        ],
+        settings: { ...markedLocal, localInferenceOnly: true, textGenerationFallback: "any" },
+      });
+      return Effect.gen(function* () {
+        yield* Effect.flip(fixture.commit({ instanceId: codex, model: "cloud" }));
+        expect(fixture.calls).toEqual([]);
+      });
+    },
+  );
+
+  it.effect("permits only a linked instance's managed model namespace in local mode", () => {
+    const local = InferenceServerId.make("home");
+    const fixture = setup({
+      providers: [snapshot(piLocal, "pi", ["f4-home/m", "other/m"], { inference: "local" })],
+      settings: {
+        localInferenceOnly: true,
+        textGenerationFallback: "none",
+        inferenceServers: { [local]: { baseUrl: "http://localhost:9000/v1", enabled: true } },
+        providerInstances: {
+          [piLocal]: {
+            driver: ProviderDriverKind.make("pi"),
+            inferenceServerId: local,
+            enabled: true,
+          },
+        },
+      },
+    });
+    return Effect.gen(function* () {
+      yield* Effect.flip(fixture.commit({ instanceId: piLocal, model: "other/m" }));
+      yield* fixture.commit({ instanceId: piLocal, model: "f4-home/m" });
+      expect(fixture.calls).toEqual([{ instanceId: piLocal, model: "f4-home/m" }]);
+    });
+  });
+
   it.effect("sends the untouched default to a ready local model", () => {
     const fixture = setup({
       providers: [

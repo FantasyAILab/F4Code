@@ -44,7 +44,7 @@ describe("GitCafe change request URLs", () => {
     for (const path of ["pull", "pulls"]) {
       expect(parse(`https://git.cafe/PingDotGG/F4Code/${path}/23897`), path).toEqual({
         host: "git.cafe",
-        repository: "pingdotgg/t3code",
+        repository: "pingdotgg/f4code",
         number: 23897,
         repositoryUrl: "https://git.cafe/PingDotGG/F4Code",
       });

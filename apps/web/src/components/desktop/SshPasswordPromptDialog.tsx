@@ -177,8 +177,8 @@ function ActiveSshPasswordPrompt({
               <code>
                 <Var>{target}</Var>
               </code>
-              . F4code passes your response to the local SSH process and keeps it in memory to
-              reuse for this host. F4code does not write it to disk.
+              . F4code passes your response to the local SSH process and keeps it in memory to reuse
+              for this host. F4code does not write it to disk.
             </T>
           </DialogDescription>
         </DialogHeader>

@@ -67,8 +67,13 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer home
   });
 });
 
+const shellInstallerSupported =
+  HostProcess.Platform.defaultValue() === "linux" ||
+  (HostProcess.Platform.defaultValue() === "darwin" &&
+    HostProcess.Architecture.defaultValue() === "arm64");
+
 // regression: #22490
-describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer channel lookup", () => {
+describe.skipIf(!shellInstallerSupported)("installer channel lookup", () => {
   it.each([
     // regression: #32897
     ["stable", "1.2.3", 1],
@@ -80,10 +85,10 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer chan
       if (failures-- > 0) return response.writeHead(504).end();
       const url = new URL(request.url ?? "/", "http://fixture");
       const body =
-        url.pathname === "/pingdotgg/t3code/releases/latest" &&
+        url.pathname === "/melonlee/f4code/releases/latest" &&
         request.headers.accept === "application/json"
           ? { tag_name: "v1.2.3" }
-          : url.pathname === "/repos/pingdotgg/t3code/releases"
+          : url.pathname === "/repos/melonlee/f4code/releases"
             ? { "1": nightlies, "2": [{ tag_name: `v${version}` }, { tag_name: "v1.2.3" }] }[
                 url.searchParams.get("page") ?? ""
               ]
@@ -138,15 +143,15 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer chan
 });
 
 // regression: #35834
-describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
-  "installer archive download",
-  () => {
-    it("names the archive when it returns 404", async () => {
+describe.skipIf(!shellInstallerSupported)("installer archive download", () => {
+  it.each([true, false])(
+    "offers a source build on a missing release asset (checksums available: %s)",
+    async (checksums) => {
       const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "f4-install-archive-"));
       const arch = HostProcess.Architecture.defaultValue() === "arm64" ? "arm64" : "x64";
-      const archive = `f4-1.2.3-linux-${arch}.tar.gz`;
+      const archive = `f4-1.2.3-${HostProcess.Platform.defaultValue()}-${arch}.tar.gz`;
       const server = NodeHttp.createServer((request, response) => {
-        if (request.url === "/v1.2.3/SHA256SUMS")
+        if (checksums && request.url === "/v1.2.3/SHA256SUMS")
           return response.end(`${"0".repeat(64)}  ${archive}\n`);
         response.writeHead(404).end();
       });
@@ -179,15 +184,18 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
           },
         );
         expect(code, output).not.toBe(0);
+        expect(output).toContain(
+          "https://github.com/melonlee/f4code/blob/main/docs/user/install.md#build-from-source",
+        );
         expect(output).toMatch(new RegExp(`f4 install: .*${archive.replaceAll(".", "\\.")}`));
       } finally {
         server.closeAllConnections();
         await new Promise<void>((resolve) => server.close(() => resolve()));
         await NodeFSP.rm(root, { recursive: true, force: true });
       }
-    });
-  },
-);
+    },
+  );
+});
 
 /** Runs an installer for a version that is already unpacked, so only the f4 command step runs. */
 async function installOver(input: {
@@ -419,122 +427,128 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")("install.ps1 f4
   });
 });
 
-describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer checksum", () => {
+describe.skipIf(!shellInstallerSupported)("installer checksum", () => {
   it.each(
     ["home\\data", "home\ndata"].flatMap((homeName) =>
-      [true, false].map((validChecksum) => ({ homeName, validChecksum })),
+      ["ok", "checksum mismatch", "version mismatch"].map((result) => ({ homeName, result })),
     ),
-  )(
-    "verifies home $homeName with valid checksum $validChecksum",
-    async ({ homeName, validChecksum }) => {
-      const availableTools = ["sha256sum", "shasum"].filter(
-        (tool) =>
-          NodeChildProcess.spawnSync("sh", ["-c", 'command -v "$1"', "sh", tool]).status === 0,
-      );
-      expect(availableTools.length).toBeGreaterThan(0);
-      for (const checksumTool of availableTools) {
-        const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "f4-install-checksum-"));
-        const home = NodePath.join(root, homeName);
-        const version = "1.2.3";
-        const stem = `f4-${version}-linux-${HostProcess.Architecture.defaultValue()}`;
-        const archiveName = `${stem}.tar.gz`;
-        const server = NodeHttp.createServer();
-        try {
-          const tools = NodePath.join(root, "tools");
-          await NodeFSP.mkdir(tools);
-          for (const command of [
+  )("verifies home $homeName with result $result", async ({ homeName, result }) => {
+    const availableTools = ["sha256sum", "shasum"].filter(
+      (tool) =>
+        NodeChildProcess.spawnSync("sh", ["-c", 'command -v "$1"', "sh", tool]).status === 0,
+    );
+    expect(availableTools.length).toBeGreaterThan(0);
+    for (const checksumTool of availableTools) {
+      const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "f4-install-checksum-"));
+      const home = NodePath.join(root, homeName);
+      const version = "1.2.3";
+      const stem = `f4-${version}-${HostProcess.Platform.defaultValue()}-${HostProcess.Architecture.defaultValue()}`;
+      const archiveName = `${stem}.tar.gz`;
+      const server = NodeHttp.createServer();
+      try {
+        const tools = NodePath.join(root, "tools");
+        await NodeFSP.mkdir(tools);
+        for (const command of [
+          "sh",
+          "uname",
+          "tar",
+          "gzip",
+          "cut",
+          "curl",
+          "grep",
+          "mkdir",
+          "mktemp",
+          "rm",
+          "mv",
+          "ln",
+          "chmod",
+          "sed",
+          checksumTool,
+        ]) {
+          const executable = NodeChildProcess.execFileSync(
             "sh",
-            "uname",
-            "tar",
-            "gzip",
-            "cut",
-            "curl",
-            "grep",
-            "mkdir",
-            "mktemp",
-            "rm",
-            "mv",
-            "ln",
-            "chmod",
-            "sed",
-            checksumTool,
-          ]) {
-            const executable = NodeChildProcess.execFileSync(
-              "sh",
-              ["-c", 'command -v "$1"', "sh", command],
-              { encoding: "utf8" },
-            ).trim();
+            ["-c", 'command -v "$1"', "sh", command],
+            { encoding: "utf8" },
+          ).trim();
+          if (HostProcess.Platform.defaultValue() === "darwin" && command === "shasum") {
+            // Apple's Perl launcher resolves shasum by its absolute path.
+            await NodeFSP.writeFile(
+              NodePath.join(tools, command),
+              '#!/bin/sh\nexec /usr/bin/shasum "$@"\n',
+              { mode: 0o755 },
+            );
+          } else {
             await NodeFSP.symlink(executable, NodePath.join(tools, command));
           }
-          await NodeFSP.mkdir(NodePath.join(root, stem));
-          await NodeFSP.writeFile(
-            NodePath.join(root, stem, "f4"),
-            "#!/bin/sh\necho 'f4 v1.2.3'\n",
-            { mode: 0o755 },
-          );
-          const archivePath = NodePath.join(root, archiveName);
-          NodeChildProcess.execFileSync("tar", ["-czf", archivePath, "-C", root, stem]);
-          const archive = await NodeFSP.readFile(archivePath);
-          const digest = NodeCrypto.createHash("sha256").update(archive).digest("hex");
-          server.on("request", (request, response) => {
-            response.end(
-              request.url?.endsWith("/SHA256SUMS")
-                ? `${validChecksum ? digest : "0".repeat(64)}  ${archiveName}\n`
-                : archive,
-            );
-          });
-          await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-          const address = server.address();
-          if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
-          const { code, output } = await new Promise<{ code: number | null; output: string }>(
-            (resolve, reject) => {
-              const child = NodeChildProcess.spawn(
-                "sh",
-                [NodePath.resolve(import.meta.dirname, "install.sh")],
-                {
-                  env: {
-                    ...process.env,
-                    PATH: tools,
-                    F4CODE_VERSION: version,
-                    F4CODE_HOME: home,
-                    F4CODE_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
-                    F4CODE_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
-                  },
-                  stdio: ["ignore", "pipe", "pipe"],
-                },
-              );
-              let output = "";
-              child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
-              child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-              child.on("error", reject);
-              child.on("close", (code) => resolve({ code, output }));
-            },
-          );
-          const versions = NodePath.join(home, "runtime/versions");
-          if (validChecksum) {
-            expect(code, `${checksumTool}: ${output}`).toBe(0);
-            expect(
-              await NodeFSP.readFile(NodePath.join(versions, version, ".install-complete"), "utf8"),
-            ).toBe("1.2.3\n");
-            expect(
-              NodeChildProcess.execFileSync(NodePath.join(root, "bin/f4"), ["--version"], {
-                encoding: "utf8",
-              }).trim(),
-            ).toBe("f4 v1.2.3");
-          } else {
-            expect(code).not.toBe(0);
-            expect(output).toContain("checksum mismatch");
-            expect(output).not.toContain("Installed F4code");
-            expect(await NodeFSP.readdir(versions)).toEqual([]);
-          }
-        } finally {
-          server.closeAllConnections();
-          await new Promise<void>((resolve) => server.close(() => resolve()));
-          await NodeFSP.rm(root, { recursive: true, force: true });
         }
+        await NodeFSP.mkdir(NodePath.join(root, stem));
+        await NodeFSP.writeFile(
+          NodePath.join(root, stem, "f4"),
+          `#!/bin/sh\necho 'f4 v${result === "version mismatch" ? "9.9.9" : version}'\n`,
+          { mode: 0o755 },
+        );
+        const archivePath = NodePath.join(root, archiveName);
+        NodeChildProcess.execFileSync("tar", ["-czf", archivePath, "-C", root, stem]);
+        const archive = await NodeFSP.readFile(archivePath);
+        const digest = NodeCrypto.createHash("sha256").update(archive).digest("hex");
+        server.on("request", (request, response) => {
+          response.end(
+            request.url?.endsWith("/SHA256SUMS")
+              ? `${result !== "checksum mismatch" ? digest : "0".repeat(64)}  ${archiveName}\n`
+              : archive,
+          );
+        });
+        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+        const address = server.address();
+        if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
+        const { code, output } = await new Promise<{ code: number | null; output: string }>(
+          (resolve, reject) => {
+            const child = NodeChildProcess.spawn(
+              "sh",
+              [NodePath.resolve(import.meta.dirname, "install.sh")],
+              {
+                env: {
+                  ...process.env,
+                  PATH: tools,
+                  F4CODE_VERSION: version,
+                  F4CODE_HOME: home,
+                  F4CODE_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
+                  F4CODE_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
+                },
+                stdio: ["ignore", "pipe", "pipe"],
+              },
+            );
+            let output = "";
+            child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
+            child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
+            child.on("error", reject);
+            child.on("close", (code) => resolve({ code, output }));
+          },
+        );
+        const versions = NodePath.join(home, "runtime/versions");
+        if (result === "ok") {
+          expect(code, `${checksumTool}: ${output}`).toBe(0);
+          expect(
+            await NodeFSP.readFile(NodePath.join(versions, version, ".install-complete"), "utf8"),
+          ).toBe("1.2.3\n");
+          expect(
+            NodeChildProcess.execFileSync(NodePath.join(root, "bin/f4"), ["--version"], {
+              encoding: "utf8",
+            }).trim(),
+          ).toBe("f4 v1.2.3");
+        } else {
+          expect(code).not.toBe(0);
+          expect(output).toContain(result);
+          expect(output).not.toContain("Installed F4code");
+          expect(await NodeFSP.readdir(versions)).toEqual([]);
+        }
+      } finally {
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+        await NodeFSP.rm(root, { recursive: true, force: true });
       }
-    },
-  );
+    }
+  });
 });
 
 // regression: #38234
@@ -542,7 +556,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("concurrent ins
   it("publishes one runtime without nesting the other install's staging directory", async () => {
     const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "f4-install-concurrent-"));
     const version = "1.2.3";
-    const stem = `f4-${version}-linux-${HostProcess.Architecture.defaultValue()}`;
+    const stem = `f4-${version}-${HostProcess.Platform.defaultValue()}-${HostProcess.Architecture.defaultValue()}`;
     const archiveName = `${stem}.tar.gz`;
     const target = NodePath.join(root, "home/runtime/versions", version);
     const waiting = new Map<string, NodeHttp.ServerResponse>();

@@ -18,11 +18,13 @@ import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { extractTerminalLinks } from "../terminal-links";
 import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../test/render";
 import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
 
 const fixture = vi.hoisted(() => ({
   statusByThreadId: new Map<string, "starting" | "running" | "exited">(),
+  mount: null as HTMLElement | null,
   pendingSurfaces: [] as Array<() => void>,
   typeIntoSurface: null as ((data: string) => void) | null,
   pressKey: null as ((event: KeyboardEvent) => boolean) | null,
@@ -52,6 +54,12 @@ const fixture = vi.hoisted(() => ({
 const fakeSurface: object = new Proxy(
   {
     input: document.createElement("textarea"),
+    focus: () => fixture.mount?.focus(),
+    find: (query: string, index: number) => ({
+      total: query ? 2 : 0,
+      index: (index + 2) % 2,
+      nearTop: index === 0,
+    }),
     write: (data: string) => fixture.messages.push(data),
     // The real surface re-reports its measured grid.
     resendSize: () => {
@@ -68,6 +76,7 @@ vi.mock("~/terminal/ghostty/surface", () => ({
   GhosttyTerminalSurface: {
     create: (_mount: HTMLElement, options: GhosttyTerminalSurfaceOptions) =>
       new Promise((resolve) => {
+        fixture.mount = _mount;
         fixture.surfaceOptions.push(options);
         fixture.pendingSurfaces.push(() => {
           fixture.typeIntoSurface = options.onData;
@@ -242,6 +251,7 @@ function Drawer(props: {
 }
 
 function setup(originalStatus: "starting" | "exited" = "exited") {
+  fixture.mount = null;
   fixture.resetSessions();
   const original: ScopedThreadRef = {
     environmentId: EnvironmentId.make(`environment-a-${expect.getState().currentTestName}`),
@@ -269,6 +279,47 @@ function setup(originalStatus: "starting" | "exited" = "exited") {
   useTerminalUiStateStore.setState(useTerminalUiStateStore.getInitialState());
   return { original, other };
 }
+
+it("searches the focused terminal without sending keys to the shell and restores focus on Escape", async () => {
+  const { other: threadRef } = setup();
+  await using screen = await render(
+    <Drawer
+      threadRef={threadRef}
+      onCloseTerminal={() => {}}
+      keybindings={compileResolvedKeybindingsConfig(DEFAULT_KEYBINDINGS)}
+    />,
+  );
+  await act(async () => {
+    fixture.pendingSurfaces.shift()?.();
+  });
+  const mount = fixture.mount!;
+  mount.focus();
+  const shortcut = new KeyboardEvent("keydown", {
+    key: "F",
+    code: "KeyF",
+    ctrlKey: true,
+    shiftKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  await act(async () => {
+    mount.dispatchEvent(shortcut);
+  });
+  expect(shortcut.defaultPrevented).toBe(true);
+  const input = screen.getByRole("searchbox", { name: "Find in terminal" });
+  await expect.element(input).toHaveFocus();
+  await input.fill("ERROR");
+  const count = () => screen.container.querySelector('[role="search"] [aria-live]')?.textContent;
+  await vi.waitFor(() => expect(count()).toBe("2/2"));
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(count()).toBe("1/2"));
+  await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+  await vi.waitFor(() => expect(count()).toBe("2/2"));
+  await userEvent.keyboard("{Escape}");
+  await expect.element(input).not.toBeInTheDocument();
+  expect(document.activeElement).toBe(mount);
+  expect(fixture.writes).toEqual([]);
+});
 
 it("drops input until the shell runs instead of failing a write for every key", async () => {
   const { original } = setup("starting");

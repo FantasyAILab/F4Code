@@ -4,7 +4,7 @@ import { makeLocalUsageModelsAtom } from "@f4code/client-runtime/state/provider-
 import { serverEnvironment } from "./server";
 
 export const {
-  threadInferenceWaitAtom,
+  threadInferenceActivityAtom,
   hasInferenceServersAtom,
   environmentsWithInferenceServersAtom,
   hasEnabledInferenceServerAtom,

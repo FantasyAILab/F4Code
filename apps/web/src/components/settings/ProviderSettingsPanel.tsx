@@ -775,6 +775,8 @@ export function EnvironmentProviderSettings({
       hasDefaultSlot &&
       (driver === "codex" ||
         driver === "claudeAgent" ||
+        driver === "opencode" ||
+        driver === "pi" ||
         isDirty ||
         resolveProviderInstanceEnabled(explicitInstance ?? { driver }) ||
         defaultInstanceId === targetInstanceId)

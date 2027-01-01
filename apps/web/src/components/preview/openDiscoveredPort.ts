@@ -1,8 +1,5 @@
 import type { DiscoveredLocalServer, ScopedThreadRef } from "@f4code/contracts";
-import {
-  mapAtomCommandResult,
-  type AtomCommandResult,
-} from "@f4code/client-runtime/state/runtime";
+import { mapAtomCommandResult, type AtomCommandResult } from "@f4code/client-runtime/state/runtime";
 
 import { resolveDiscoveredServerUrl } from "~/browser/browserTargetResolver";
 import type { BrowserSettingsReadError, OpenPreviewMutation } from "~/browser/openFileInPreview";

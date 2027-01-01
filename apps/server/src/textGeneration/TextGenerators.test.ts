@@ -87,6 +87,36 @@ it.effect.each([
   }),
 );
 
+it.effect("an existing runner and unsaved API tests cannot bypass local inference mode", () =>
+  Effect.gen(function* () {
+    const upstream = vi.fn<typeof fetch>();
+    const generators = yield* TextGenerators.TextGenerators;
+    const run = yield* generators.runner(ID);
+    const settings = yield* ServerSettings.ServerSettingsService;
+    yield* settings.updateSettings({ localInferenceOnly: true });
+    const failure = yield* Effect.flip(
+      run!(request).pipe(Effect.provideService(FetchHttpClient.Fetch, upstream)),
+    );
+    expect(failure.detail).toContain("local inference mode");
+    const test = yield* Effect.flip(
+      generators
+        .listModels({
+          id: ID,
+          config: {
+            kind: "openaiCompatible",
+            baseUrl: "https://api.test/v1",
+            apiKey: "",
+            enabled: true,
+          },
+          test: true,
+        })
+        .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream)),
+    );
+    expect(test.detail).toContain("local inference mode");
+    expect(upstream).not.toHaveBeenCalled();
+  }).pipe(Effect.provide(layer({ apiKey: "secret" }))),
+);
+
 it.effect("a turned-off text generator fails instead of calling its API", () =>
   Effect.gen(function* () {
     const upstream = vi.fn<typeof fetch>();

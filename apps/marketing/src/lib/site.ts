@@ -1,7 +1,5 @@
-export const GITHUB_REPOSITORY_URL = "https://github.com/pingdotgg/t3code";
+export const GITHUB_REPOSITORY = "melonlee/f4code";
+export const GITHUB_REPOSITORY_URL = `https://github.com/${GITHUB_REPOSITORY}`;
 
-export const IOS_APP_STORE_URL =
-  "https://apps.apple.com/us/app/f4code-remote-claude-more/id6787819824";
-
-export const ANDROID_PLAY_STORE_URL =
-  "https://play.google.com/store/apps/details?id=com.f4code.f4code";
+export const MOBILE_INSTALL_URL = `${GITHUB_REPOSITORY_URL}/blob/main/apps/mobile/README.md`;
+export const SOURCE_INSTALL_URL = `${GITHUB_REPOSITORY_URL}/blob/main/docs/user/install.md#build-from-source`;

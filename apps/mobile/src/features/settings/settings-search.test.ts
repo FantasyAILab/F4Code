@@ -36,6 +36,14 @@ function visible(query: string) {
 }
 
 describe("filterSettingsSections", () => {
+  it("finds local mode and settings inside the folded advanced section", () => {
+    const sections = [
+      { title: "Agents", rows: [{ id: "SettingsInference", label: "Inference" }] },
+      { title: "Advanced", rows: [{ id: "SettingsVoice", label: "Voice" }] },
+    ];
+    expect(filterSettingsSections(sections, "local inference only")).toEqual([sections[0]]);
+    expect(filterSettingsSections(sections, "microphone")).toEqual([sections[1]]);
+  });
   it.each([
     {
       query: "",

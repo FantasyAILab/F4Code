@@ -279,6 +279,10 @@ const makeHarness = Effect.fnUntraced(function* (threads: Layer.Layer<never> = L
     ...(threadId === undefined ? {} : { threadId }),
   });
   Object.assign(tokens, {
+    "remote-token": {
+      ...caller("rtx"),
+      pinned: { ...server("up"), baseUrl: "https://remote.invalid/v1" },
+    },
     "thread-token": caller("rtx", thread),
     "other-thread-token": caller("rtx", ThreadId.make("thread-2")),
     "background-token": caller("rtx"),
@@ -428,6 +432,28 @@ it.live("reads non-streaming Anthropic usage and attributes background credentia
       ttftMs: null,
     });
   }),
+);
+
+it.live(
+  "rechecks remote credentials for both model listing and generation when local mode changes",
+  () =>
+    Effect.gen(function* () {
+      const { call, settings } = yield* makeHarness();
+      yield* settings.updateSettings({ localInferenceOnly: true });
+      const listing = yield* call("rtx/v1/models", {
+        headers: { authorization: "Bearer remote-token" },
+      });
+      expect(listing.status).toBe(403);
+      const generation = yield* call(
+        "rtx/v1/chat/completions",
+        post("remote-token", { model: "m", messages: [] }),
+      );
+      expect(generation.status).toBe(403);
+      const local = yield* call("rtx/v1/models", {
+        headers: { authorization: "Bearer thread-token" },
+      });
+      expect(local.status).toBe(200);
+    }),
 );
 
 it.live("refuses unknown credentials, other servers, and routes off the allowlist", () =>
@@ -679,6 +705,7 @@ const makeLifecycle = Effect.fnUntraced(function* (options: LifecycleOptions = {
   const exchanges = yield* Queue.unbounded<Exchange>();
   const records = yield* Queue.unbounded<InferenceRequests.InferenceRequestRecord>();
   const queued = yield* Queue.unbounded<InferenceServerId>();
+  const progress = yield* Queue.unbounded<Parameters<InferenceAdmission.ReportProgress>[0]>();
   const gate = yield* Deferred.make<void>();
   const gates: Record<string, Deferred.Deferred<void>> = {
     [rtx]: gate,
@@ -750,7 +777,12 @@ const makeLifecycle = Effect.fnUntraced(function* (options: LifecycleOptions = {
               Effect.sync(() => {
                 releases[ticket.serverId] = (releases[ticket.serverId] ?? 0) + 1;
               }),
-            ).pipe(Effect.andThen(Deferred.await(gates[ticket.serverId]!))),
+            ).pipe(
+              Effect.andThen(Deferred.await(gates[ticket.serverId]!)),
+              Effect.as((update: Parameters<InferenceAdmission.ReportProgress>[0]) =>
+                Queue.offer(progress, update).pipe(Effect.asVoid),
+              ),
+            ),
         }),
         Layer.mock(McpSessionRegistry.McpSessionRegistry)({
           resolveInference: () =>
@@ -806,7 +838,7 @@ const makeLifecycle = Effect.fnUntraced(function* (options: LifecycleOptions = {
     return record;
   });
 
-  return { start, exchanges, queued, gate, gates, snapshots, records, settledOnce };
+  return { start, exchanges, queued, gate, gates, snapshots, records, settledOnce, progress };
 });
 
 const bodyText = (response: HttpServerResponse.HttpServerResponse) =>
@@ -860,6 +892,55 @@ it.effect("a client gone before the body is subscribed releases the lease and ab
     yield* Scope.close(requestScope, Exit.void);
     yield* Deferred.await(exchange.aborted);
     expect((yield* settledOnce()).status).toBe("cancelled");
+  }),
+);
+
+it.effect("reports first content and rate-limits only fresh upstream token counts", () =>
+  Effect.gen(function* () {
+    const { start, exchanges, gate, settledOnce, progress } = yield* makeLifecycle();
+    yield* Deferred.succeed(gate, undefined);
+    const { handler, requestScope } = yield* start();
+    const exchange = yield* Queue.take(exchanges);
+    const upstream = controlledBody();
+    yield* Deferred.succeed(exchange.reply, upstream.response);
+    const response = yield* Fiber.join(handler);
+    const received = yield* Queue.unbounded<Uint8Array>();
+    const writer = yield* Stream.runForEach(bodyText(response), (chunk) =>
+      Queue.offer(received, chunk),
+    ).pipe(Effect.forkChild({ startImmediately: true }));
+    const send = (tokens?: number) =>
+      upstream
+        .push(
+          `data: ${JSON.stringify({
+            choices: [{ delta: { content: "several words" } }],
+            usage: { completion_tokens: tokens },
+          })}\n\n`,
+        )
+        .pipe(Effect.andThen(Queue.take(received)));
+    yield* TestClock.adjust("250 millis");
+    yield* send();
+    expect(yield* Queue.take(progress)).toEqual({ ttftMs: 250 });
+    yield* TestClock.adjust("2 seconds");
+    yield* send();
+    expect(yield* Queue.size(progress)).toBe(0);
+    yield* send(20);
+    expect(yield* Queue.take(progress)).toEqual({ ttftMs: 250, decodeTokensPerSecond: 10 });
+    yield* TestClock.adjust("1 second");
+    yield* send(30);
+    yield* TestClock.adjust("4 seconds");
+    yield* send(30);
+    expect(yield* Queue.size(progress)).toBe(0);
+    yield* send(140);
+    expect(yield* Queue.take(progress)).toEqual({ ttftMs: 250, decodeTokensPerSecond: 20 });
+    yield* upstream.push("data: [DONE]\n\n");
+    yield* upstream.end;
+    yield* Fiber.join(writer);
+    yield* Scope.close(requestScope, Exit.void);
+    expect(yield* settledOnce()).toMatchObject({
+      ttftMs: 250,
+      completionTokens: 140,
+      decodeMs: 7000,
+    });
   }),
 );
 

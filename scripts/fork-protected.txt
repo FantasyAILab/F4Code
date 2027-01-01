@@ -1,3 +1,4 @@
+apps/f4-server/src/discover.ts
 apps/mobile/src/components/F4Wordmark.tsx
 apps/mobile/src/features/settings/SettingsInferenceRouteScreen.tsx
 apps/mobile/src/features/threads/ThreadLastInferenceRequest.tsx
@@ -5,6 +6,8 @@ apps/mobile/src/features/usage/UsageLocalCompute.tsx
 apps/server/src/auth/ServerE2eeIdentity.ts
 apps/server/src/auth/transportSecurity.test.ts
 apps/server/src/auth/transportSecurity.ts
+apps/server/src/cli/mcpLazy.test.ts
+apps/server/src/cli/mcpLazy.ts
 apps/server/src/inference/InferenceAdmission.test.ts
 apps/server/src/inference/InferenceAdmission.ts
 apps/server/src/inference/InferenceDiagnostics.test.ts
@@ -28,8 +31,11 @@ apps/server/src/inference/InferenceStops.test.ts
 apps/server/src/inference/InferenceStops.ts
 apps/server/src/inference/InferenceWatchdog.test.ts
 apps/server/src/inference/InferenceWatchdog.ts
+apps/server/src/inference/inferenceGpuMemory.ts
+apps/server/src/inference/inferenceHttpClient.ts
 apps/server/src/inference/inferenceUsage.test.ts
 apps/server/src/inference/inferenceUsage.ts
+apps/server/src/inference/localInference.ts
 apps/server/src/inference/responsesNamespaceTools.test.ts
 apps/server/src/inference/responsesNamespaceTools.ts
 apps/server/src/persistence/InferenceRequests.test.ts

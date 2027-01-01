@@ -19,7 +19,6 @@ import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import {
-  FetchHttpClient,
   HttpClient,
   HttpClientRequest,
   type HttpClientResponse,
@@ -32,6 +31,9 @@ import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as InferenceRequests from "../persistence/InferenceRequests.ts";
 import * as InferenceDiagnostics from "./InferenceDiagnostics.ts";
+import * as Settings from "../serverSettings.ts";
+import { isLoopbackInferenceUrl } from "./localInference.ts";
+import { inferenceHttpClient } from "./inferenceHttpClient.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as InferenceAdmission from "./InferenceAdmission.ts";
 import * as InferenceRouting from "./InferenceRouting.ts";
@@ -258,14 +260,14 @@ const make = Effect.gen(function* () {
   // Keep upstream affinity private and separate from another environment's thread/run IDs.
   const affinityNamespace = yield* random.uuidV4();
   const routing = yield* InferenceRouting.InferenceRouting;
+  const settings = yield* Settings.ServerSettingsService;
+  const remoteAllowed = settings.getSettings.pipe(
+    Effect.map((policy) => !policy.localInferenceOnly),
+    Effect.orElseSucceed(() => false),
+  );
   const stops = yield* InferenceStops.InferenceStops;
   const threads = yield* Effect.serviceOption(ThreadManagementService.ThreadManagementService);
-  // Redirects are refused, not followed, so the upstream key never reaches another origin.
-  const client = (yield* HttpClient.HttpClient).pipe(
-    HttpClient.transformResponse(
-      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-    ),
-  );
+  const client = yield* inferenceHttpClient;
 
   /**
    * Server-side only: a run started by a scheduled task is scheduled, any other run interactive.
@@ -387,6 +389,9 @@ const make = Effect.gen(function* () {
     const endpoint = parseBaseUrl(config.baseUrl);
     if ("error" in endpoint) {
       return errorResponse(404, "not_found", "This inference server is off or not registered.");
+    }
+    if (!isLoopbackInferenceUrl(endpoint.base) && !(yield* remoteAllowed)) {
+      return errorResponse(403, "permission_error", "Remote inference is unavailable.");
     }
     const apiKey = yield* requireSettingsSecret(secrets, config.apiKey).pipe(
       Effect.map((value) => value.trim()),
@@ -587,6 +592,7 @@ const make = Effect.gen(function* () {
     let retryBody = prepared.body;
     let retried = false;
     let bufferedReply: Uint8Array | undefined;
+    let reportProgress: InferenceAdmission.ReportProgress | undefined;
     const targets = [...plan.success];
     for (let index = 0; index < targets.length; index += 1) {
       const target = targets[index]!;
@@ -595,12 +601,23 @@ const make = Effect.gen(function* () {
       yield* Ref.set(served, { serverId: target.serverId, fallbackFrom: target.fallbackFrom });
       const attempt = yield* Scope.fork(lifetime);
       const admitted = yield* admission
-        .admit({ serverId: target.serverId, purpose, threadId: caller.threadId })
+        .admit({
+          serverId: target.serverId,
+          purpose,
+          threadId: caller.threadId,
+          fallbackFrom: target.fallbackFrom,
+        })
         .pipe(Scope.provide(attempt), Effect.result);
       if (admitted._tag === "Failure") {
         yield* finish("rejected");
         return errorResponse(503, "overloaded_error", admitted.failure.message);
       }
+      // The policy may have changed while this request waited for a slot.
+      if (!isLoopbackInferenceUrl(target.base) && !(yield* remoteAllowed)) {
+        yield* finish("rejected");
+        return errorResponse(403, "permission_error", "Remote inference is unavailable.");
+      }
+      reportProgress = admitted.success;
       const dispatchedAt = yield* Clock.currentTimeMillis;
       yield* Ref.set(milestones, { admittedAt: dispatchedAt, dispatchedAt });
       const execute = HttpClient.withScope(client).execute(
@@ -719,25 +736,43 @@ const make = Effect.gen(function* () {
     }
     const upstreamStream =
       bufferedReply === undefined ? upstream.stream : Stream.make(bufferedReply);
+    let observedTokens = 0;
+    let nextRateAt = Infinity;
     const body = upstreamStream.pipe(
       // Untraced per chunk: the request span already covers the stream.
-      Stream.tap((chunk) => {
-        const moved = progressed;
-        progressed = false;
-
-        return Effect.gen(function* () {
+      Stream.tap(
+        Effect.fnUntraced(function* (chunk: Uint8Array) {
           if (bufferedReply !== undefined) return;
           const first = meter.push(chunk);
-          const reason = pendingStop;
-          if (first || moved) {
-            const now = yield* Clock.currentTimeMillis;
-            if (first)
-              yield* Ref.update(milestones, (marks) => ({ ...marks, firstContentAt: now }));
-            yield* Ref.set(lastProgressAt, now);
+          const moved = progressed;
+          progressed = false;
+          const tokens = meter.completionTokens() ?? 0;
+          const counted = Number.isSafeInteger(tokens) && tokens > observedTokens;
+          if (counted) observedTokens = tokens;
+          if (!first && !moved && !counted) return;
+          const now = yield* Clock.currentTimeMillis;
+          if (first) {
+            yield* Ref.update(milestones, (marks) => ({ ...marks, firstContentAt: now }));
+            nextRateAt = now + 1_000;
           }
-          if (reason !== undefined) yield* stopFor(reason);
-        });
-      }),
+          if (first || moved) yield* Ref.set(lastProgressAt, now);
+          if (pendingStop !== undefined) return yield* stopFor(pendingStop);
+
+          // Queue changes share the provider status stream. Sample only fresh, cumulative
+          // upstream counts and keep terminal-only usage in the completed request.
+          if (!succeeded || !reportProgress || meter.finished()) return;
+          if (!first && (!counted || now < nextRateAt)) return;
+          const { dispatchedAt, firstContentAt } = yield* Ref.get(milestones);
+          if (dispatchedAt === undefined || firstContentAt === undefined) return;
+          const ttftMs = Math.max(0, firstContentAt - dispatchedAt);
+          if (first) return yield* reportProgress({ ttftMs });
+          nextRateAt = now + 5_000;
+          yield* reportProgress({
+            ttftMs,
+            decodeTokensPerSecond: (tokens * 1_000) / (now - firstContentAt),
+          });
+        }),
+      ),
       (stream) =>
         watching ? stream.pipe(Stream.interruptWhen(Deferred.await(stopSignal))) : stream,
       (stream) => {

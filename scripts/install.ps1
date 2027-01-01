@@ -1,7 +1,7 @@
 # Installs the F4code CLI from a GitHub Release archive on Windows. Needs
 # only PowerShell 5.1+; no Node, npm, or compiler.
 #
-#   irm https://f4code.dev/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/melonlee/f4code/main/scripts/install.ps1 | iex
 #
 # Environment:
 #   F4CODE_CHANNEL           release train to follow: stable, nightly, or preview
@@ -16,7 +16,7 @@
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$repo = "pingdotgg/t3code"
+$repo = "melonlee/f4code"
 $baseUrl = if ($env:F4CODE_RELEASE_BASE_URL) { $env:F4CODE_RELEASE_BASE_URL.TrimEnd("/") } else { "https://github.com/$repo/releases/download" }
 $f4Home = if ($env:F4CODE_HOME) { $env:F4CODE_HOME } else { Join-Path $HOME ".f4" }
 $binDir = if ($env:F4CODE_INSTALL_BIN_DIR) { $env:F4CODE_INSTALL_BIN_DIR } else { Join-Path $HOME ".local\bin" }
@@ -93,6 +93,7 @@ function Fetch([string] $uri, [string] $destination, [switch] $progress) {
       if ($response.IsSuccessStatusCode -or -not (Wait-Retry ([int]$response.StatusCode) $attempt)) { break }
       $response.Dispose()
     }
+    if ([int]$response.StatusCode -eq 404) { Fail $missingArchive }
     $response.EnsureSuccessStatusCode() | Out-Null
     $source = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
     $file = [IO.File]::Create($destination)
@@ -154,7 +155,7 @@ if (-not $version) {
     default { Fail "F4CODE_CHANNEL must be stable, nightly, or preview" }
   }
   if ($channel -eq "stable") {
-    # release.yml marks only plain stable releases latest. This is a github.com
+    # The latest release endpoint is a github.com
     # page, so it is not cut off by a page of newer nightlies or the API quota.
     $release = Invoke-Retrying { Invoke-RestMethod -Uri "https://github.com/$repo/releases/latest" -Headers @{ "User-Agent" = "f4-install"; "Accept" = "application/json" } }
     $tag = ($release | Where-Object { $_.tag_name -match $tagPattern }).tag_name
@@ -169,6 +170,7 @@ if (-not $version) {
   if (-not $tag) { Fail "could not find a $channel release; set F4CODE_VERSION" }
   $version = $tag.Substring(1)
 }
+if ($version -notmatch '\A[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?\z') { Fail "invalid F4CODE_VERSION" }
 if ($version -match '-preview\.') {
   Write-Warning "f4 $version is a preview build. Preview builds are cut by maintainers from unreleased branches to exercise the release pipeline. They can be broken, receive no fixes, and are never offered as updates. Set F4CODE_CHANNEL=stable (the default) for a supported build."
   if ($channel -ne "preview" -and -not $env:F4CODE_VERSION) {
@@ -192,21 +194,22 @@ if ((Test-Path $marker) -and ((Get-Content $marker -Raw).Trim() -eq $version)) {
     if ($interactive) { [Console]::Error.Write("`r$esc[2K") }
     [Console]::Error.WriteLine("  ${muted}Installing$reset F4code $bold$version$reset`n")
     Step "Downloading..."
+    $missingArchive = "could not download $archive. Choose a release with a CLI archive or build from source at https://github.com/$repo/blob/main/docs/user/install.md#build-from-source"
     try {
       Fetch "$baseUrl/v$version/SHA256SUMS" (Join-Path $staging "SHA256SUMS")
+      Fetch "$baseUrl/v$version/$archive" (Join-Path $staging $archive) -progress
     } catch {
       $status = $_.Exception.Response.StatusCode.value__
       if ($status -eq 404) {
-        Fail "f4 $version has no release archive for win32-$arch; releases before the self-contained CLI can only be installed with 'npm install -g f4@$version'"
+        Fail $missingArchive
       }
       throw
     }
-    Fetch "$baseUrl/v$version/$archive" (Join-Path $staging $archive) -progress
 
     Step "Verifying the download..."
 
     $expected = (Get-Content (Join-Path $staging "SHA256SUMS") | Where-Object { $_ -match "\s\*?$([regex]::Escape($archive))$" } | Select-Object -First 1)
-    if (-not $expected) { Fail "$archive is not listed in SHA256SUMS" }
+    if (-not $expected) { Fail $missingArchive }
     $expected = ($expected -split "\s+")[0].ToLowerInvariant()
     $actual = (Get-FileHash -Algorithm SHA256 (Join-Path $staging $archive)).Hash.ToLowerInvariant()
     if ($actual -ne $expected) { Fail "checksum mismatch for $archive" }
@@ -221,8 +224,9 @@ if ((Test-Path $marker) -and ((Get-Content $marker -Raw).Trim() -eq $version)) {
     Get-ChildItem (Join-Path $staging $stem) | Move-Item -Destination $staging
     Remove-Item (Join-Path $staging $stem), (Join-Path $staging $archive), (Join-Path $staging "SHA256SUMS") -Recurse -Force
 
-    & (Join-Path $staging "f4.exe") --version | Out-Null
+    $actualVersion = & (Join-Path $staging "f4.exe") --version
     if ($LASTEXITCODE -ne 0) { Fail "the downloaded executable does not run" }
+    if (($actualVersion -join "`n") -cne "f4 v$version") { Fail "version mismatch for $archive. Expected f4 v$version" }
     Set-Content -Path (Join-Path $staging ".install-complete") -Value $version -NoNewline
 
     if (Test-Path $targetDir) { Remove-Item $targetDir -Recurse -Force }

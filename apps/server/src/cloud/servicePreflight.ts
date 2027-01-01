@@ -51,7 +51,7 @@ export function runServicePreflight(input: {
       // reinstall itself and report success, so name the exact install and the path check.
       reason: [
         `The installed service launcher speaks protocol ${launcherProtocol}, but f4@${version} requires protocol ${SERVICE_LAUNCHER_PROTOCOL}.`,
-        `On the server machine, install this exact CLI: \`curl -fsSL https://f4code.dev/install.sh | F4CODE_VERSION=${version} sh\`.`,
+        `On the server machine, install this exact CLI: \`curl -fsSL https://raw.githubusercontent.com/melonlee/f4code/main/scripts/install.sh | F4CODE_VERSION=${version} sh\`.`,
         `Check that \`f4 --version\` prints ${version} and that \`which -a f4\` lists no older f4 (such as an npm or nvm install) first, then run \`~/.local/bin/f4 service install\` (the installer's default path).`,
         "Updating the desktop app does not update this CLI, and `f4 service update` only repairs the service with whichever CLI runs it.",
       ].join(" "),

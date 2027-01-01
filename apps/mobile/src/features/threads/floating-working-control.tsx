@@ -416,7 +416,12 @@ function FloatingStatusLabel(props: {
         className="gap-2"
         onLayout={props.onLayout}
       >
-        <SymbolView name="clock" size={13} tintColorClassName="foreground" type="monochrome" />
+        <SymbolView
+          name={props.status.active ? "server.rack" : "clock"}
+          size={13}
+          tintColorClassName="foreground"
+          type="monochrome"
+        />
         <Text className="shrink font-f4-medium text-xs text-foreground" numberOfLines={1}>
           {props.status.label}
         </Text>

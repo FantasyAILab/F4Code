@@ -316,46 +316,64 @@ describe("ssh tunnel scripts", () => {
     assert.isNull(SshTunnel.remoteArchivePlatformKey("FreeBSD amd64"));
   });
 
-  it.effect("installs an uploaded archive without downloading", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const home = yield* fs.makeTempDirectoryScoped({ prefix: "f4-runner-" });
-      const version = "1.2.3-mia.1";
-      const uname = yield* spawner.string(ChildProcess.make("uname", ["-sm"]));
-      const archiveName = `f4-${version}-${SshTunnel.remoteArchivePlatformKey(uname)}.tar.gz`;
-      const stage = path.join(home, "stage", "f4-root");
-      yield* fs.makeDirectory(stage, { recursive: true });
-      yield* fs.writeFileString(path.join(stage, "f4"), '#!/bin/sh\necho "fork $*"\n');
-      yield* fs.chmod(path.join(stage, "f4"), 0o755);
-      const uploads = path.join(home, ".f4", "runtime", "uploads");
-      yield* fs.makeDirectory(uploads, { recursive: true });
-      const archivePath = path.join(uploads, archiveName);
-      yield* spawner.string(
-        ChildProcess.make("tar", ["-czf", archivePath, "-C", path.join(home, "stage"), "f4-root"]),
-      );
-      const sums = yield* spawner.string(ChildProcess.make("sha256sum", [archivePath]));
-      yield* fs.writeFileString(`${archivePath}.sha256`, `${sums.split(" ")[0]}\n`);
-      const script = SshTunnel.buildRemoteF4RunnerScript({
-        archiveVersion: version,
-        releaseBaseUrl: "http://127.0.0.1:9/unreachable",
-      });
-      const stdout = yield* spawner.string(
-        ChildProcess.make("sh", ["-c", script, "f4", "--version"], {
+  it.effect.each([true, false])(
+    "validates uploaded archives offline (matching version: %s)",
+    (matches) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: "f4-runner-" });
+        const version = "1.2.3-mia.1";
+        const uname = yield* spawner.string(ChildProcess.make("uname", ["-sm"]));
+        const archiveName = `f4-${version}-${SshTunnel.remoteArchivePlatformKey(uname)}.tar.gz`;
+        const stage = path.join(home, "stage", "f4-root");
+        yield* fs.makeDirectory(stage, { recursive: true });
+        yield* fs.writeFileString(
+          path.join(stage, "f4"),
+          `#!/bin/sh\necho "f4 v${matches ? version : "1.2.3"}"\n`,
+        );
+        yield* fs.chmod(path.join(stage, "f4"), 0o755);
+        const uploads = path.join(home, ".f4", "runtime", "uploads");
+        yield* fs.makeDirectory(uploads, { recursive: true });
+        const archivePath = path.join(uploads, archiveName);
+        yield* spawner.string(
+          ChildProcess.make("tar", [
+            "-czf",
+            archivePath,
+            "-C",
+            path.join(home, "stage"),
+            "f4-root",
+          ]),
+        );
+        const sums = yield* spawner.string(
+          (yield* HostProcess.Platform) === "darwin"
+            ? ChildProcess.make("shasum", ["-a", "256", archivePath])
+            : ChildProcess.make("sha256sum", [archivePath]),
+        );
+        yield* fs.writeFileString(`${archivePath}.sha256`, `${sums.split(" ")[0]}\n`);
+        const script = SshTunnel.buildRemoteF4RunnerScript({
+          archiveVersion: version,
+          releaseBaseUrl: "http://127.0.0.1:9/unreachable",
+        });
+        const run = ChildProcess.make("sh", ["-c", script, "f4", "--version"], {
           env: { HOME: home },
           extendEnv: true,
-        }),
-      );
-      assert.strictEqual(stdout, "fork --version\n");
-      const installed = path.join(home, ".f4", "runtime", "versions", version);
-      assert.strictEqual(
-        yield* fs.readFileString(path.join(installed, ".install-complete")),
-        `${version}\n`,
-      );
-      assert.isFalse(yield* fs.exists(archivePath));
-      assert.isFalse(yield* fs.exists(`${archivePath}.sha256`));
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+        });
+        const installed = path.join(home, ".f4", "runtime", "versions", version);
+        if (!matches) {
+          assert.notEqual(yield* spawner.exitCode(run), 0);
+          assert.isFalse(yield* fs.exists(installed));
+          return;
+        }
+        assert.strictEqual(yield* spawner.string(run), `f4 v${version}\n`);
+        assert.strictEqual(
+          yield* fs.readFileString(path.join(installed, ".install-complete")),
+          `${version}\n`,
+        );
+        assert.isFalse(yield* fs.exists(archivePath));
+        assert.isFalse(yield* fs.exists(`${archivePath}.sha256`));
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.each([
@@ -376,7 +394,7 @@ describe("ssh tunnel scripts", () => {
         );
         NodeFS.writeFileSync(
           NodePath.join(bin, "curl"),
-          "#!/bin/sh\necho 'download attempt' >&2\necho 'curl: (6) Could not resolve host: github.com' >&2\nexit 6\n",
+          "#!/bin/sh\necho 'download attempt' \"$*\" >&2\necho 'curl: (6) Could not resolve host: github.com' >&2\nexit 6\n",
           { mode: 0o755 },
         );
         const runner = NodePath.join(root, "run-f4.sh");
@@ -388,9 +406,13 @@ describe("ssh tunnel scripts", () => {
         assert.notEqual(result.status, 0);
         if (downloads) {
           assert.include(result.stderr, "download attempt");
+          assert.include(result.stderr, "https://github.com/melonlee/f4code/releases/download");
           // A bare curl error does not tell the user that f4 itself could not be downloaded.
           assert.include(result.stderr, ARCHIVE.archiveVersion);
-          assert.include(result.stderr, "https://github.com/pingdotgg/t3code/releases/download");
+          assert.include(
+            result.stderr,
+            "https://github.com/melonlee/f4code/blob/main/docs/user/install.md#build-from-source",
+          );
         } else {
           assert.notInclude(result.stderr, "download attempt");
           assert.include(result.stderr, "has no f4 release archive.");
@@ -444,10 +466,9 @@ describe("ssh tunnel scripts", () => {
   );
 
   // sha256sum and shasum escape a newline in a file name they print, so the home path has one.
-  const checksumTools =
-    NodeChildProcess.spawnSync("sh", ["-c", 'command -v "$1"', "sh", "shasum"]).status === 0
-      ? ["sha256sum", "shasum"]
-      : ["sha256sum"];
+  const hasCommand = (name: string) =>
+    NodeChildProcess.spawnSync("sh", ["-c", 'command -v "$1"', "sh", name]).status === 0;
+  const checksumTools = hasCommand("shasum") ? ["sha256sum", "shasum"] : ["sha256sum"];
   it.each(checksumTools)("names missing gzip after verifying with %s", (checksum) => {
     const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "f4-ssh-runner-"));
     try {
@@ -462,21 +483,30 @@ describe("ssh tunnel scripts", () => {
         mode: 0o755,
       });
       NodeChildProcess.execFileSync("tar", ["-czf", archive, "f4"], { cwd: release });
-      NodeChildProcess.execFileSync("sh", ["-c", `sha256sum ${archive} > SHA256SUMS`], {
-        cwd: release,
-      });
-      for (const tool of [
+      const command = hasCommand(checksum) ? checksum : "shasum";
+      const executable = NodeChildProcess.execFileSync(
         "sh",
-        "mkdir",
-        "mktemp",
-        "cat",
-        "rm",
-        "grep",
-        "cut",
-        checksum,
-        "tar",
-        "mv",
-      ]) {
+        ["-c", 'command -v "$1"', "sh", command],
+        {
+          encoding: "utf8",
+        },
+      ).trim();
+      const args = command === "shasum" ? ["-a", "256"] : [];
+      NodeFS.writeFileSync(
+        NodePath.join(release, "SHA256SUMS"),
+        NodeChildProcess.execFileSync(executable, [...args, archive], { cwd: release }),
+      );
+      // Apple's shasum locates its versioned Perl script relative to its invocation path.
+      const flags = command === checksum ? "" : "-a 256 ";
+      NodeFS.writeFileSync(
+        NodePath.join(bin, checksum),
+        `#!/bin/sh\nexec "${executable}" ${flags}"$@"\n`,
+        { mode: 0o755 },
+      );
+      const tools = ["sh", "mkdir", "mktemp", "cat", "rm", "grep", "cut", "mv"];
+      // macOS tar unpacks gzip internally. Model a remote tar that shells out to gzip.
+      NodeFS.writeFileSync(NodePath.join(bin, "tar"), "#!/bin/sh\nexec gzip -d\n", { mode: 0o755 });
+      for (const tool of tools) {
         NodeFS.symlinkSync(
           NodeChildProcess.execFileSync("sh", ["-c", `command -v ${tool}`], {
             encoding: "utf8",

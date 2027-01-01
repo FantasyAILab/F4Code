@@ -57,14 +57,18 @@ it.effect.each([
   {
     spec: version,
     stdout: JSON.stringify({ version, f4code: { databaseMigration: 42 } }),
-    migration: 42,
+    expectedVersion: version,
   },
   {
     spec: "nightly",
     stdout: JSON.stringify([{ version, f4code: { databaseMigration: 42 } }]),
-    migration: 42,
+    expectedVersion: version,
   },
-  { spec: "latest", stdout: JSON.stringify(version), migration: undefined },
+  {
+    spec: "latest",
+    stdout: JSON.stringify({ version: "0.1.5", f4code: { databaseMigration: 42 } }),
+    expectedVersion: "0.1.5",
+  },
 ])("reads $spec through npm and retains migration compatibility metadata", (fixture) =>
   Effect.gen(function* () {
     const calls: ProcessRunner.ProcessRunInput[] = [];
@@ -72,10 +76,7 @@ it.effect.each([
       calls.push(input);
       return Effect.succeed(output(fixture.stdout));
     });
-    const expected = {
-      version,
-      ...(fixture.migration === undefined ? {} : { databaseMigration: fixture.migration }),
-    };
+    const expected = { version: fixture.expectedVersion, databaseMigration: 42 };
     expect(yield* service.get({ spec: fixture.spec })).toEqual(expected);
     expect(yield* service.get({ spec: fixture.spec })).toEqual(expected);
     expect(calls).toHaveLength(1);
@@ -87,6 +88,17 @@ it.effect.each([
     yield* TestClock.adjust("1 minute");
     expect(yield* service.get({ spec: fixture.spec })).toEqual(expected);
     expect(calls).toHaveLength(2);
+  }),
+);
+
+it.effect.each([
+  JSON.stringify("0.1.5"),
+  JSON.stringify({ version: "0.1.5" }),
+  JSON.stringify({ version, f4code: { databaseMigration: 23 } }),
+])("ignores unrelated or wrong-track npm releases on latest (%s)", (stdout) =>
+  Effect.gen(function* () {
+    const service = yield* makeService(() => Effect.succeed(output(stdout)));
+    expect(yield* service.get({ spec: "latest" })).toBeNull();
   }),
 );
 

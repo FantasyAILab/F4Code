@@ -1,5 +1,5 @@
 import { managedCapabilityDenial } from "@f4code/client-runtime/contract-labels";
-import { useCloudAuth as useAuth } from "../../cloud/managedAuth";
+import { getCloudAuth as useAuth } from "../../cloud/managedAuth";
 import { Link } from "@tanstack/react-router";
 import {
   DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT,
@@ -8,7 +8,7 @@ import {
 import { T, useGT, useMessages } from "gt-react";
 
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
-import { useF4ConnectAuthPrompt } from "../clerk/useF4ConnectAuthPrompt";
+import { getF4ConnectAuthPrompt } from "../clerk/useF4ConnectAuthPrompt";
 import { Button } from "../ui/button";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { Switch } from "../ui/switch";
@@ -106,7 +106,7 @@ function GuestLinksRowWithSignIn() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const { isSignedIn } = useAuth();
-  const { openAuthPrompt } = useF4ConnectAuthPrompt();
+  const { openAuthPrompt } = getF4ConnectAuthPrompt();
   // `isSignedIn` is undefined until managed auth loads.
   if (isSignedIn !== false) return <GuestLinksRow />;
   return (

@@ -1,4 +1,4 @@
-import { useCloudAuth as useAuth } from "../../cloud/managedAuth";
+import { getCloudAuth as useAuth } from "../../cloud/managedAuth";
 import { useAtomValue } from "@effect/atom-react";
 import { managedCapabilityDenial } from "@f4code/client-runtime/contract-labels";
 import {
@@ -38,7 +38,7 @@ import {
 } from "~/state/session";
 import {
   type F4ConnectAccountPageUrl,
-  useF4ConnectAccountPage,
+  getF4ConnectAccountPage,
 } from "../clerk/F4ConnectAccountPages";
 import { CloudEnvironmentConnectRows } from "./CloudEnvironmentConnectList";
 import { TunnelLimitAlert } from "./TunnelUsage";
@@ -104,7 +104,7 @@ function ConfiguredConnectOnboardingDialog() {
     primaryEnvironmentId === null ? environmentsReady : primarySessionState._tag !== "Initial";
 
   const controller = useCloudLinkController(primaryEnvironmentId);
-  const accountPage = useF4ConnectAccountPage();
+  const accountPage = getF4ConnectAccountPage();
   const showPublishStep = canManageRelay && controller.linkState.target !== null;
   const steps: ReadonlyArray<OnboardingStep> = showPublishStep
     ? ["publish", "devices"]

@@ -3,9 +3,10 @@ import { EnvironmentId, ThreadId, type ProjectReadFileResult } from "@f4code/con
 import { AsyncResult } from "effect/reactivity";
 import { StrictMode, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { cdp, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../../test/render";
 import appCss from "~/index.css?inline";
+import { useComposerDraftStore } from "~/composerDraftStore";
 import { isMacPlatform } from "~/lib/utils";
 import {
   createWorkspaceFocusController,
@@ -487,18 +488,24 @@ describe("source file scroll", () => {
         document.addEventListener("selectionchange", resolve, { once: true }),
       );
       await mouse("mousePressed", startX, startRect.top + 5);
-      await anchored;
-      await mouse("mouseMoved", startRect.left + 80, nearEdgeY);
-      await mouse("mouseMoved", startRect.left + 80, outsideEdgeY);
-      await vi.waitFor(() => {
-        const firstMounted = Number(rows()[0]?.getAttribute("data-line"));
-        if (direction === "down") {
-          expect(firstMounted).toBeGreaterThanOrEqual(targetFirstMounted);
-        } else {
-          expect(firstMounted).toBeLessThanOrEqual(targetFirstMounted);
-        }
-      });
-      await mouse("mouseReleased", startRect.left + 80, outsideEdgeY);
+      try {
+        await anchored;
+        await mouse("mouseMoved", startRect.left + 80, nearEdgeY);
+        await mouse("mouseMoved", startRect.left + 80, outsideEdgeY);
+        await vi.waitFor(
+          () => {
+            const firstMounted = Number(rows()[0]?.getAttribute("data-line"));
+            if (direction === "down") {
+              expect(firstMounted).toBeGreaterThanOrEqual(targetFirstMounted);
+            } else {
+              expect(firstMounted).toBeLessThanOrEqual(targetFirstMounted);
+            }
+          },
+          { timeout: 5_000 },
+        );
+      } finally {
+        await mouse("mouseReleased", startRect.left + 80, outsideEdgeY);
+      }
 
       const overlayRanges = shadowRoot()!.querySelectorAll("[data-selection-range]");
       expect(overlayRanges.length).toBeGreaterThan(0);
@@ -517,6 +524,13 @@ describe("source file scroll", () => {
       const copied = clipboardData.getData("text/plain");
       expect(copied).toContain(`line ${startLine} `);
       expect(copied).toContain(`line ${expectedIncludedLine} markdown content`);
+
+      await page.getByRole("button", { name: "Add to chat" }).click();
+      const draft = useComposerDraftStore.getState().getComposerDraft(threadRef);
+      expect(draft?.reviewComments).toMatchObject([
+        { filePath: "notes.md", diff: copied, text: "" },
+      ]);
+      useComposerDraftStore.getState().removeReviewComment(threadRef, draft!.reviewComments[0]!.id);
     },
   );
 

@@ -29,10 +29,16 @@ import {
   formatLastInferenceRequest,
   formatLastRequestCompact,
   formatLastRequestServer,
+  formatTokensPerSecond,
   inferenceServerSnapshotName,
   lastRequestObservations,
 } from "@f4code/client-runtime/state/inference-presentation";
-import { hasInferenceServersAtom, threadInferenceRequestAtom } from "../../state/inference";
+import { formatThreadInferenceActivity } from "@f4code/client-runtime/state/inference-activity";
+import {
+  hasInferenceServersAtom,
+  threadInferenceActivityAtom,
+  threadInferenceRequestAtom,
+} from "../../state/inference";
 import { serverEnvironment } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
@@ -203,25 +209,47 @@ interface ThreadKey {
 /** Measured numbers for the thread's latest request through F4's gateway, read when details open. */
 export function ThreadDetailsLastRequest(thread: ThreadKey) {
   const hasInferenceServers = useAtomValue(hasInferenceServersAtom(thread.environmentId));
-  return hasInferenceServers ? <LastRequestSection {...thread} /> : null;
+  const canRead = useAtomValue(
+    serverEnvironment.getThreadInferenceRequest.permissionAtom(thread.environmentId),
+  );
+  return hasInferenceServers && canRead ? <RequestSection {...thread} /> : null;
+}
+
+function RequestSection(thread: ThreadKey) {
+  const messages = useMessages();
+  const gt = useGT();
+  const activity = useAtomValue(threadInferenceActivityAtom(thread));
+  if (activity === null) return <LastRequestSection {...thread} />;
+  return (
+    <ThreadDetailsSection
+      headingId="thread-details-last-request-heading"
+      title={gt("Current request")}
+    >
+      <p className="wrap-anywhere px-2.5 text-xs tabular-nums">
+        {formatThreadInferenceActivity(activity, messages)}
+      </p>
+    </ThreadDetailsSection>
+  );
 }
 
 function LastRequestSection({ environmentId, threadId }: ThreadKey) {
+  const gt = useGT();
+  const messages = useMessages();
   const result = useAtomValue(threadInferenceRequestAtom({ environmentId, threadId }));
   const servers = useAtomValue(serverEnvironment.inferenceServersValueAtom(environmentId));
   const last = AsyncResult.getOrElse(result, () => null)?.last ?? null;
   if (last === null) return null;
-  const summary = formatLastInferenceRequest(last);
+  const summary = formatLastInferenceRequest(last, messages);
   const served = formatLastRequestServer(last, (id) => inferenceServerSnapshotName(servers, id));
   return (
     <ThreadDetailsSection
       headingId="thread-details-last-request-heading"
-      title="Last request"
+      title={gt("Last request")}
       showHeading={false}
     >
       <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
         <UsageRow
-          label="Last request"
+          label={gt("Last request")}
           fill={null}
           tone={null}
           value={formatLastRequestCompact(last)}
@@ -237,11 +265,17 @@ function LastRequestSection({ environmentId, threadId }: ThreadKey) {
                   {observation}
                 </span>
               ))}
-              <span className="text-muted-foreground">Measured by F4&apos;s gateway</span>
+              <span className="text-muted-foreground">{gt("Measured by F4's gateway")}</span>
             </>
           }
         />
       </div>
+      <p className="wrap-anywhere px-2.5 text-xs text-muted-foreground tabular-nums">
+        {served}
+        {last.decodeTokensPerSecond === null
+          ? null
+          : ` · ${formatTokensPerSecond(last.decodeTokensPerSecond)}`}
+      </p>
     </ThreadDetailsSection>
   );
 }

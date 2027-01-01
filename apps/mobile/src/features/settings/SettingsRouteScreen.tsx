@@ -13,10 +13,12 @@ import { rememberedSettingsPage } from "../layout/workspace/workspace-tab-naviga
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
+import { RowPressable } from "../../components/ui/RowPressable";
+import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { EmptyState } from "../../components/ui/EmptyState";
-import { useCloudAuth as useAuth, useCloudUser as useUser } from "../cloud/CloudAuthProvider";
+import { getCloudAuth as useAuth, getCloudUser as useUser } from "../cloud/CloudAuthProvider";
 import { useNavigation, useNavigationState } from "@react-navigation/native";
-import { use, type ComponentProps } from "react";
+import { use, useState, type ComponentProps } from "react";
 import { Platform, View } from "react-native";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { deriveProjectGroupLabel } from "@f4code/client-runtime/state/project-grouping";
@@ -178,12 +180,24 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
   const workspace = useWorkspaceTabs();
   const query = workspace?.state.tabs.settings.query ?? "";
   const overflowRows = useOverflowRows();
-  const indexSections = useSettingsIndexSections();
+  const { main, advanced } = useSettingsIndexSections();
+  const selected = use(SettingsSidebarContext)?.selected;
+  const [disclosure, setDisclosure] = useState<{
+    selected: string | null | undefined;
+    open: boolean;
+  } | null>(null);
+  const open =
+    disclosure && disclosure.selected === selected
+      ? disclosure.open
+      : advanced.some((row) => row.target === selected);
+  const searching = query.trim() !== "";
+  const advancedLabel = gt("Advanced");
   const sections = filterSettingsSections(
     [
       { rows: overflowRows },
       { title: gt("Connections"), rows: props.connections },
-      ...indexSections,
+      ...main,
+      ...(searching ? [{ title: advancedLabel, rows: advanced }] : []),
     ],
     query,
     m,
@@ -221,12 +235,25 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
             detail={gt("No settings match “{query}”.", { query: query.trim() })}
           />
         )}
+        {!searching ? (
+          <SettingsSection>
+            <RowPressable
+              accessibilityRole="button"
+              accessibilityLabel={advancedLabel}
+              accessibilityState={{ expanded: open }}
+              onPress={() => setDisclosure({ selected, open: !open })}
+            >
+              <ListRowLayout icon={open ? "chevron.up" : "chevron.down"} label={advancedLabel} />
+            </RowPressable>
+            {open ? advanced.map(({ id, ...row }) => <SettingsRow key={id} {...row} />) : null}
+          </SettingsSection>
+        ) : null}
       </ScrollView>
     </View>
   );
 }
 
-function useSettingsIndexSections(): SettingsListSection[] {
+function useSettingsIndexSections() {
   const gt = useGT();
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const noServerTargets = selectedTargets.length === 0;
@@ -253,8 +280,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
   ): SettingsListRow => ({ id: target, icon, label, target, ...extra });
   const serverPage = (target: SettingsPageTarget, icon: SettingsListRow["icon"], label: string) =>
     page(target, icon, label, { disabled: noServerTargets });
-  // The same pages and groups as Settings on web, minus what mobile has no setting for.
-  return [
+  const main: SettingsListSection[] = [
     {
       rows: [
         page("SettingsOrganization", "gearshape", gt("General")),
@@ -264,7 +290,6 @@ function useSettingsIndexSections(): SettingsListSection[] {
           ? [page("SettingsNavigation", "line.3.horizontal", gt("Navigation tabs"))]
           : []),
         page("SettingsKeyboard", "keyboard", gt("Keyboard")),
-        page("SettingsVoice", "mic", gt("Voice")),
       ],
     },
     {
@@ -273,7 +298,6 @@ function useSettingsIndexSections(): SettingsListSection[] {
         serverPage("SettingsProviderAccounts", "person.crop.circle", gt("Providers")),
         serverPage("SettingsInference", "server.rack", gt("Inference")),
         serverPage("SettingsThreads", "text.bubble", gt("Threads")),
-        page("SettingsScheduledTasks", "clock", gt("Scheduled tasks")),
       ],
     },
     {
@@ -285,23 +309,24 @@ function useSettingsIndexSections(): SettingsListSection[] {
           gt("Projects"),
           selectedProjectKey !== null ? { value: projectLabel } : undefined,
         ),
-        serverPage(
-          "SettingsEnvironmentSourceControl",
-          "arrow.triangle.branch",
-          gt("Source control & issues"),
-        ),
         serverPage("SettingsWorktrees", "square.on.square", gt("Worktrees")),
       ],
     },
-    {
-      rows: [
-        serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", gt("Maintenance")),
-        page("SettingsLabs", "flask", gt("Labs")),
-        page("SettingsAbout", "info.circle", gt("About")),
-        page("SettingsArchive", "archivebox", gt("Archive")),
-      ],
-    },
   ];
+  const advanced = [
+    page("SettingsVoice", "mic", gt("Voice")),
+    page("SettingsScheduledTasks", "clock", gt("Scheduled tasks")),
+    serverPage(
+      "SettingsEnvironmentSourceControl",
+      "arrow.triangle.branch",
+      gt("Source control & issues"),
+    ),
+    serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", gt("Maintenance")),
+    page("SettingsLabs", "flask", gt("Labs")),
+    page("SettingsAbout", "info.circle", gt("About")),
+    page("SettingsArchive", "archivebox", gt("Archive")),
+  ];
+  return { main, advanced };
 }
 
 function useOverflowRows(): SettingsListRow[] {

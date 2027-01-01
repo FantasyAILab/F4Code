@@ -17,6 +17,7 @@ export const auditTokenPid = (token: string): number =>
   Buffer.from(token, "hex").readUInt32LE(AUDIT_TOKEN_PID_OFFSET);
 
 export interface MacProcessAuditToken {
+  readonly supportsSignals: boolean;
   readonly read: (pid: number) => string | undefined;
   readonly executable: (pid: number) => string | undefined;
   readonly parent: (pid: number) => number | undefined;
@@ -27,7 +28,7 @@ let macProcessAuditToken: Promise<MacProcessAuditToken> | undefined;
 
 /** Signals a kernel process identity so a PID reused after verification cannot receive the signal. */
 export const loadMacProcessAuditToken = (): Promise<MacProcessAuditToken> =>
-  (macProcessAuditToken ??= import("ffi-rs").then(({ DataType, load, open }) => {
+  (macProcessAuditToken ??= import("ffi-rs").then(({ DataType, isNullPointer, load, open }) => {
     const library = "f4-macos-process-identity";
     open({ library, path: "/usr/lib/libSystem.B.dylib" });
     const self = load({
@@ -38,7 +39,19 @@ export const loadMacProcessAuditToken = (): Promise<MacProcessAuditToken> =>
       paramsValue: [],
     });
 
+    // Older macOS releases expose audit tokens but cannot signal by token.
+    const supportsSignals = !isNullPointer(
+      load({
+        library,
+        funcName: "dlsym",
+        retType: DataType.External,
+        paramsType: [DataType.I64, DataType.String],
+        paramsValue: [-2, "proc_signal_with_audittoken"], // RTLD_DEFAULT on Darwin
+      }),
+    );
+
     return {
+      supportsSignals,
       read(pid) {
         const task = Buffer.alloc(4);
         const nameResult = load({
@@ -104,6 +117,7 @@ export const loadMacProcessAuditToken = (): Promise<MacProcessAuditToken> =>
           : undefined;
       },
       signal(token, name) {
+        if (!supportsSignals) throw new Error("macOS cannot signal processes by audit token");
         if (!isProcessAuditToken(token)) throw new Error("Invalid macOS audit token");
         const result = load({
           library,

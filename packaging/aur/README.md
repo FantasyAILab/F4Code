@@ -6,15 +6,15 @@ repackage the official x86_64 and ARM64 AppImages from GitHub Releases.
 
 ## Publishing
 
-The release workflow calls `.github/workflows/publish-aur.yml` after publishing a GitHub release;
-the workflow can also be run manually for a specific tag. It selects the stable or nightly
-package, then updates its version and both architectures' asset names and checksums, builds it
-for the host architecture, regenerates `.SRCINFO`, and pushes it to the AUR.
+Run `packaging/aur/scripts/release.sh` manually with a release tag that includes both
+AppImages and their checksums. A macOS-only release cannot be repackaged. The script
+selects the stable or nightly package, builds it and regenerates `.SRCINFO`. It pushes
+changes to the AUR only when `AUR_SSH_PRIVATE_KEY` is set.
 
 To validate a release on Arch Linux:
 
 ```bash
 sudo pacman -Syu --needed base-devel github-cli jq namcap
-GH_TOKEN=$(gh auth token) RELEASE_TAG=v0.1.7 \
+AUR_SSH_PRIVATE_KEY= GH_TOKEN=$(gh auth token) RELEASE_TAG=v0.1.7 \
   packaging/aur/scripts/release.sh
 ```

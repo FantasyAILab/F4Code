@@ -281,9 +281,7 @@ describe("Pi MCP tool exposure", () => {
     await bridge.handlers.get("session_start")!({ systemPrompt: "" }, gatewayContext);
     const prefixed = expected.map((name) => `mcp__f4code__${name}`);
     assert.deepEqual(
-      bridge.tools
-        .filter((tool) => tool.name.startsWith("mcp__f4code__"))
-        .map((tool) => tool.name),
+      bridge.tools.filter((tool) => tool.name.startsWith("mcp__f4code__")).map((tool) => tool.name),
       prefixed,
     );
     assert.deepEqual(bridge.getActiveTools(), ["read", "tool_search", ...prefixed]);
@@ -496,8 +494,7 @@ describe("Pi tool discovery permissions", () => {
       assert.equal(confirmations.length, 4);
       bridge.setBridgeSourcePath("/user/extensions/replacement.ts");
       assert.equal(
-        (await hook({ toolName: "mcp__f4code__orchestrator_capabilities", input: {} }, ctx))
-          ?.block,
+        (await hook({ toolName: "mcp__f4code__orchestrator_capabilities", input: {} }, ctx))?.block,
         true,
       );
       assert.equal(
@@ -798,6 +795,7 @@ describe("Pi F4 gateway provider registration", () => {
         on: () => undefined,
         getCommands: () => [],
         registerTool: () => undefined,
+        registerCommand: () => undefined,
         registerProvider: (name: string, config: unknown) => registered.push([name, config]),
       },
     });

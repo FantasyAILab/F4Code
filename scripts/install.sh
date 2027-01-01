@@ -2,7 +2,7 @@
 # Installs the F4code CLI from a GitHub Release archive. Needs only sh, tar,
 # sha256sum or shasum, and curl or wget; no Node, npm, or compiler.
 #
-#   curl -fsSL https://f4code.dev/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/melonlee/f4code/main/scripts/install.sh | sh
 #
 # Environment:
 #   F4CODE_CHANNEL           release train to follow: stable, nightly, or preview
@@ -17,8 +17,10 @@
 # instead of fetching the release again.
 set -eu
 
-repo="pingdotgg/t3code"
+repo="melonlee/f4code"
 base_url="${F4CODE_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
+base_url="${base_url%/}"
+source_url="https://github.com/${repo}/blob/main/docs/user/install.md#build-from-source"
 f4_home="${F4CODE_HOME:-$HOME/.f4}"
 case "$f4_home" in
   /*) ;;
@@ -163,7 +165,7 @@ download() {
 case "$(uname -s)" in
   Darwin) platform="darwin" ;;
   Linux) platform="linux" ;;
-  *) fail "unsupported operating system $(uname -s); use the desktop app or npm" ;;
+  *) fail "unsupported operating system $(uname -s); build from source at $source_url" ;;
 esac
 case "$(uname -m)" in
   arm64 | aarch64) arch="arm64" ;;
@@ -171,7 +173,7 @@ case "$(uname -m)" in
   *) fail "unsupported architecture $(uname -m)" ;;
 esac
 if [ "${platform}-${arch}" = darwin-x64 ]; then
-  fail "there is no f4 CLI for Intel Macs. Install the desktop app from https://f4code.dev/download, or run a server from source: https://github.com/${repo}/blob/main/docs/user/install.md#intel-macs"
+  fail "there is no f4 CLI for Intel Macs. Build from source at $source_url"
 fi
 command -v tar >/dev/null 2>&1 || fail "tar is required"
 if command -v sha256sum >/dev/null 2>&1; then
@@ -192,7 +194,7 @@ if [ -z "$version" ]; then
   esac
   tmp_index="$(mktemp)"
   if [ "$channel" = stable ]; then
-    # release.yml marks only plain stable releases latest. This is a github.com
+    # The latest release endpoint is a github.com
     # page, so it is not cut off by a page of newer nightlies or the API quota.
     fetch "https://github.com/${repo}/releases/latest" "$tmp_index" application/json
     version="$(sed -n "s/.*\"tag_name\": *\"${tag_pattern}\".*/\1/p" "$tmp_index" | head -n 1)"
@@ -208,6 +210,8 @@ if [ -z "$version" ]; then
   rm -f "$tmp_index"
   [ -n "$version" ] || fail "could not find a ${channel} release; set F4CODE_VERSION"
 fi
+case "$version" in *[!0-9A-Za-z.-]*) fail "invalid F4CODE_VERSION" ;; esac
+printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$' || fail "invalid F4CODE_VERSION"
 case "$version" in
   *-preview.*)
     printf '%s\n' \
@@ -239,16 +243,17 @@ else
   if "$interactive"; then printf '\r\033[2K' >&2; fi
   printf '  %sInstalling%s F4code %s%s%s\n\n' "$muted" "$reset" "$bold" "$version" "$reset" >&2
   step "Downloading..."
+  missing_archive="could not download ${archive}. Choose a release with a CLI archive or build from source at $source_url"
   fetch_status=0
   fetch "${base_url}/v${version}/SHA256SUMS" "${staging}/SHA256SUMS" || fetch_status=$?
   if [ "$fetch_status" -eq 44 ]; then
-    fail "f4 ${version} has no release archive for ${platform}-${arch}; releases before the self-contained CLI can only be installed with \`npm install -g f4@${version}\`"
+    fail "$missing_archive"
   elif [ "$fetch_status" -ne 0 ]; then
     fail "could not download the release checksums"
   fi
   expected="$(grep " \*\{0,1\}${archive}\$" "${staging}/SHA256SUMS" | cut -d' ' -f1)"
-  [ -n "$expected" ] || fail "f4 ${version} has no release archive for ${platform}-${arch}"
-  download "${base_url}/v${version}/${archive}" "${staging}/${archive}" || fail "could not download ${archive}"
+  [ -n "$expected" ] || fail "$missing_archive"
+  download "${base_url}/v${version}/${archive}" "${staging}/${archive}" || fail "$missing_archive"
 
   step "Verifying the download..."
   actual="$(checksum "${staging}/${archive}")"
@@ -257,7 +262,8 @@ else
   step "Extracting F4code..."
   tar -xzf "${staging}/${archive}" -C "$staging" --strip-components=1
   rm -f "${staging}/${archive}" "${staging}/SHA256SUMS"
-  "${staging}/f4" --version >/dev/null || fail "the downloaded executable does not run"
+  actual_version="$("${staging}/f4" --version)" || fail "the downloaded executable does not run"
+  [ "$actual_version" = "f4 v$version" ] || fail "version mismatch for ${archive}. Expected f4 v$version"
   printf '%s\n' "$version" > "${staging}/.install-complete"
 
   rm -rf "$target_dir"

@@ -134,7 +134,11 @@ describe("ExpandedImageDialog", () => {
     const viewportLocator = screen.getByRole("region", { name: "large.png, zoomable image" });
     const viewport = viewportLocator.element() as HTMLElement;
     const image = screen.getByRole("img", { name: "large.png" }).element() as HTMLElement;
-    await vi.waitFor(() => expect(image.style.width).not.toBe(""));
+    // The opening scale transition changes the image bounds under the wheel pointer.
+    await vi.waitFor(() => {
+      expect(image.style.width).not.toBe("");
+      expect(image.getBoundingClientRect().width).toBeCloseTo(parseFloat(image.style.width), 1);
+    });
     const fitWidth = image.getBoundingClientRect().width;
     const wheels: { ctrlKey: boolean; canceled: boolean }[] = [];
     const recordWheel = (event: WheelEvent) =>
@@ -157,10 +161,6 @@ describe("ExpandedImageDialog", () => {
       await userEvent.wheel(viewportLocator, { delta: { y: deltaY } });
       await userEvent.keyboard("{/Control}");
     };
-
-    await userEvent.wheel(viewportLocator, { delta: { y: 120 } });
-    expect(wheels.at(-1)).toEqual({ ctrlKey: false, canceled: false });
-    expect(image.getBoundingClientRect().width).toBe(fitWidth);
 
     await ctrlWheel(-100);
     expect(wheels.at(-1)).toEqual({ ctrlKey: true, canceled: true });
@@ -186,5 +186,12 @@ describe("ExpandedImageDialog", () => {
     expect(image.getBoundingClientRect().width).toBeGreaterThan(zoomedWidth);
     expect(pointerFraction().x).toBeCloseTo(anchor.x, 2);
     expect(pointerFraction().y).toBeCloseTo(anchor.y, 2);
+
+    // Exercise an unconsumed wheel at fit after the pan checks so it cannot
+    // scroll a newly enlarged image on browsers that defer native scrolling.
+    await ctrlWheel(200);
+    await userEvent.wheel(viewportLocator, { delta: { y: 120 } });
+    expect(wheels.at(-1)).toEqual({ ctrlKey: false, canceled: false });
+    expect(image.getBoundingClientRect().width).toBe(fitWidth);
   });
 });

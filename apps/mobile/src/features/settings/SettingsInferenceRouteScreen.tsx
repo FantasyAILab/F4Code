@@ -1,3 +1,6 @@
+import { AuthProvidersManageScope } from "@f4code/contracts";
+import { useEnvironmentScope } from "../../state/session";
+import { useGT, useMessages } from "gt-react-native";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import type {
   EnvironmentId,
@@ -7,6 +10,7 @@ import type {
 } from "@f4code/contracts";
 import {
   describeInferenceModelContext,
+  describeInferenceModelTools,
   describeInferencePromptCache,
   describeInferenceServerFallback,
   describeInferenceServerLoad,
@@ -21,15 +25,17 @@ import { resolveServerBackgroundActivitySettings } from "@f4code/shared/backgrou
 import * as Duration from "effect/Duration";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, use, useState, useSyncExternalStore } from "react";
-import { RefreshControl, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { cn } from "../../lib/cn";
 import { inferenceAtoms, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
+import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
@@ -37,8 +43,8 @@ import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-en
 const USAGE_WINDOW = "24h";
 const NO_SNAPSHOTS: ReadonlyArray<InferenceServerSnapshot> = [];
 
-/** Read-only: servers are added, edited and linked in web or desktop Settings. */
 export function SettingsInferenceRouteScreen() {
+  const gt = useGT();
   const environmentMenu = useSettingsEnvironmentMenu();
   const { selectedTargets } = useSettingsEnvironmentFilter();
   const insets = useSafeAreaInsets();
@@ -65,7 +71,7 @@ export function SettingsInferenceRouteScreen() {
     setRefreshing(false);
   };
   return (
-    <SettingsScreen title="Inference" menus={[environmentMenu]}>
+    <SettingsScreen title={gt("Inference")} menus={[environmentMenu]}>
       <ScreenScrollView
         className="flex-1"
         contentInsetAdjustmentBehavior="automatic"
@@ -78,14 +84,14 @@ export function SettingsInferenceRouteScreen() {
         }
       >
         {selectedTargets.length === 0 ? (
-          <Text className="text-foreground-muted">Select a connected environment.</Text>
+          <Text className="text-foreground-muted">{gt("Select a connected environment.")}</Text>
         ) : (
           selectedTargets.map((target) => (
             <EnvironmentInferenceServers key={target.environmentId} target={target} />
           ))
         )}
         <Text textRole="footnote" className="px-2 text-foreground-muted">
-          Add, edit and link inference servers in web or desktop Settings → Inference.
+          {gt("Add, edit and link inference servers in web or desktop Settings → Inference.")}
         </Text>
       </ScreenScrollView>
     </SettingsScreen>
@@ -94,6 +100,11 @@ export function SettingsInferenceRouteScreen() {
 
 function EnvironmentInferenceServers({ target }: { readonly target: SettingsTarget }) {
   const environmentId = target.environmentId;
+  const gt = useGT();
+  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const update = useAtomCommand(serverEnvironment.updateSettings, {
+    label: "update local inference policy",
+  });
   const settings = target.serverConfig.settings;
   const servers = settings.inferenceServers;
   const entries = presentInferenceServers(servers);
@@ -107,8 +118,21 @@ function EnvironmentInferenceServers({ target }: { readonly target: SettingsTarg
   );
   return (
     <SettingsSection title={target.label}>
+      {settings.localInferenceOnly !== undefined ? (
+        <SettingsSwitchRow
+          label={gt("Local inference only")}
+          subtitle={gt(
+            "Limit new chats and background writing to models served on this machine through F4code. Tools and local proxies can still use the network.",
+          )}
+          value={settings.localInferenceOnly}
+          disabled={!canManageProviders}
+          onValueChange={(localInferenceOnly) =>
+            void update({ environmentId, input: { patch: { localInferenceOnly } } })
+          }
+        />
+      ) : null}
       {entries.length === 0 ? (
-        <Text className="p-4 text-foreground-muted">No inference servers registered.</Text>
+        <Text className="p-4 text-foreground-muted">{gt("No inference servers registered.")}</Text>
       ) : (
         entries.map(([id, config], index) => (
           <InferenceServerItem
@@ -138,12 +162,14 @@ function InferenceServerItem(props: {
   readonly canReadUsage: boolean;
   readonly divider: boolean;
 }) {
+  const messages = useMessages();
+  const gt = useGT();
   const { config } = props;
   const current = config.enabled && props.snapshot?.enabled ? props.snapshot : undefined;
-  const load = current ? describeInferenceServerLoad(current) : null;
-  const promptCache = current ? describeInferencePromptCache(current) : null;
+  const load = current ? describeInferenceServerLoad(current, messages) : null;
+  const promptCache = current ? describeInferencePromptCache(current, messages) : null;
   const status = !config.enabled
-    ? "Disabled"
+    ? gt("Disabled")
     : current
       ? INFERENCE_SERVER_STATUS_LABELS[current.status]
       : null;
@@ -193,15 +219,16 @@ function InferenceServerItem(props: {
               <Detail key={model.id}>
                 <Text className="font-mono text-sm text-foreground">{model.id}</Text>
                 {context ? ` · ${context}` : null}
+                {` · ${describeInferenceModelTools(model, messages)}`}
               </Detail>
             );
           })}
           {current.models.length === 0 && current.status === "ready" ? (
-            <Detail>No models reported.</Detail>
+            <Detail>{gt("No models reported.")}</Detail>
           ) : null}
         </>
       ) : (
-        <Detail>Not checked yet.</Detail>
+        <Detail>{gt("Not checked yet.")}</Detail>
       )}
     </View>
   );
@@ -224,8 +251,15 @@ function Detail(props: {
 
 /** Re-renders only when the label or staleness changes, at most once a minute. */
 function ProbeFreshness(props: { readonly checkedAt: string; readonly probeIntervalMs: number }) {
+  const gt = useGT();
+  const messages = useMessages();
   const read = () =>
-    describeInferenceServerProbeFreshness(props.checkedAt, props.probeIntervalMs, Date.now());
+    describeInferenceServerProbeFreshness(
+      props.checkedAt,
+      props.probeIntervalMs,
+      Date.now(),
+      messages,
+    );
   const subscribe = (onChange: () => void) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
@@ -244,13 +278,18 @@ function ProbeFreshness(props: { readonly checkedAt: string; readonly probeInter
   const label = useSyncExternalStore(subscribe, readLabel, readLabel);
   const stale = useSyncExternalStore(subscribe, readStale, readStale);
   if (label === null) return null;
-  return stale ? <Detail warning>{`${label}, overdue`}</Detail> : <Detail>{label}</Detail>;
+  return stale ? (
+    <Detail warning>{gt("{label}, overdue", { label })}</Detail>
+  ) : (
+    <Detail>{label}</Detail>
+  );
 }
 
 function RequestHealth(props: {
   readonly environmentId: EnvironmentId;
   readonly serverId: InferenceServerId;
 }) {
+  const gt = useGT();
   const summary = AsyncResult.getOrElse(
     useAtomValue(
       inferenceAtoms.inferenceUsageAtom({
@@ -262,14 +301,22 @@ function RequestHealth(props: {
   );
   if (summary === null) return null;
   const health = inferenceServerRequestHealth(summary, props.serverId);
+  const failure = health.recentFailure;
+  const time = failure
+    ? new Date(failure.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    : null;
   return (
     <>
-      <Detail>Reports cached tokens: {health.reportsCachedTokens ? "yes" : "unknown"}</Detail>
-      {health.recentFailure ? (
+      <Detail>
+        {health.reportsCachedTokens
+          ? gt("Reports cached tokens: yes")
+          : gt("Reports cached tokens: unknown")}
+      </Detail>
+      {failure && time !== null ? (
         <Detail>
-          {`Last request ${health.recentFailure.status} at ${new Date(
-            health.recentFailure.at,
-          ).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`}
+          {failure.status === "failed"
+            ? gt("Last request failed at {time}", { time })
+            : gt("Last request rejected at {time}", { time })}
         </Detail>
       ) : null}
     </>

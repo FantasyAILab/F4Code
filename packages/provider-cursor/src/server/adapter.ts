@@ -220,7 +220,7 @@ export function cursorMcpServers(
     return undefined;
   }
   return {
-    "f4code": {
+    f4code: {
       type: "http",
       url: session.endpoint,
       headers: {

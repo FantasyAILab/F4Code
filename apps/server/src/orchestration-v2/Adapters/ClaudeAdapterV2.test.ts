@@ -720,7 +720,7 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
 
 describe("ClaudeAdapterV2 MCP query overrides", () => {
   const F4_MCP_SERVERS = {
-    "f4code": {
+    f4code: {
       type: "http",
       url: "http://127.0.0.1:43123/mcp",
       headers: {
@@ -885,7 +885,7 @@ describe("ClaudeAdapterV2 native protocol logging", () => {
     assert.deepEqual(overrides, {
       allowedTools: ["Read", "mcp__f4code__*"],
       mcpServers: {
-        "f4code": {
+        f4code: {
           type: "http",
           url: "http://127.0.0.1:43123/mcp",
           headers: {
@@ -949,7 +949,7 @@ describe("ClaudeAdapterV2 F4 tool instructions", () => {
       resume: false,
       cwd: "/workspace",
       ...(input.mcp
-        ? { mcpServers: { "f4code": { type: "http" as const, url: "http://127.0.0.1/mcp" } } }
+        ? { mcpServers: { f4code: { type: "http" as const, url: "http://127.0.0.1/mcp" } } }
         : {}),
       deviceToolsAvailable: input.deviceToolsAvailable,
       environment: {},
@@ -3371,7 +3371,7 @@ describe("ClaudeAdapterV2 MCP credential channel", () => {
             resume: false,
             cwd: null,
             environment: { PATH: "/usr/bin" },
-            mcpServers: { "f4code": f4McpServer },
+            mcpServers: { f4code: f4McpServer },
           }),
           pathToClaudeCodeExecutable: "/opt/claude/cli.js",
           spawnClaudeCodeProcess: cli.spawn,
@@ -3420,7 +3420,7 @@ describe("ClaudeAdapterV2 MCP credential channel", () => {
 
       assert.deepInclude(cli.controlRequests, {
         subtype: "mcp_set_servers",
-        servers: { "f4code": f4McpServer },
+        servers: { f4code: f4McpServer },
       });
       assert.deepInclude(
         cli.controlRequests.find((request) => Reflect.get(request, "subtype") === "initialize"),

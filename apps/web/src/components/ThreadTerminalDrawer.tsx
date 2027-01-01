@@ -61,6 +61,7 @@ import {
 } from "~/terminal/ghostty/surface";
 import { type GhosttyColor, type GhosttyTheme } from "~/terminal/ghostty/core";
 import { useOpenInPreferredEditor } from "../editorPreferences";
+import { ThreadFindBar } from "./chat/ThreadFindBar";
 import { isTerminalUrl, resolveTerminalLinkTarget } from "../terminal-links";
 import {
   isDiffToggleShortcut,
@@ -70,6 +71,7 @@ import {
   isTerminalSplitVerticalShortcut,
   isTerminalToggleShortcut,
   isThreadNavigationShortcut,
+  resolveShortcutCommand,
   terminalDeleteShortcutData,
   terminalNavigationShortcutData,
 } from "../keybindings";
@@ -408,6 +410,7 @@ export type TerminalContextMenuAction =
   | "add-to-chat"
   | "copy"
   | "paste"
+  | "find"
   | "select-all"
   | "scroll-to-bottom";
 
@@ -436,6 +439,7 @@ function terminalContextMenuItems(options: {
       disabled: !hasSelection,
     })),
     { id: "paste", label: m(msg("Paste")), ...(options.readOnly ? { disabled: true } : {}) },
+    { id: "find", label: m(msg("Find in terminal")) },
     { id: "select-all", label: m(msg("Select all", { $context: "select all terminal text" })) },
     { id: "scroll-to-bottom", label: m(msg("Jump to latest")) },
   ];
@@ -523,6 +527,23 @@ function TerminalSessionViewport({
   const containerRef = useRef<HTMLDivElement>(null);
   const autoFocusedRef = useRef(false);
   const terminalRef = useRef<GhosttyTerminalSurface | null>(null);
+  const [findFocusId, setFindFocusId] = useState(0);
+  const [find, setFind] = useState({
+    query: "",
+    index: 0,
+    total: 0,
+    nearTop: false,
+    navigationId: 0,
+  });
+  const search = (query: string, index: number) => {
+    const result = terminalRef.current?.find(query.trim(), index);
+    if (result) setFind({ ...result, query, navigationId: find.navigationId + 1 });
+  };
+  const closeFind = () => {
+    if (find.query) search("", 0);
+    setFindFocusId(0);
+    terminalRef.current?.focus();
+  };
   const visibleRef = useRef(visible);
   const environmentId = threadRef.environmentId;
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
@@ -941,6 +962,9 @@ function TerminalSessionViewport({
           case "paste":
             await pasteFromClipboard(requestId);
             return;
+          case "find":
+            setFindFocusId((id) => id + 1);
+            return;
           case "select-all":
             terminalRef.current?.selectAll();
             focusIfCurrent(requestId);
@@ -1217,10 +1241,38 @@ function TerminalSessionViewport({
   };
   return (
     <div
-      ref={attachContainer}
-      tabIndex={-1}
       className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
-    />
+      onKeyDownCapture={(event) => {
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        const command = resolveShortcutCommand(event.nativeEvent, keybindings, {
+          context: { terminalFocus: true, terminalOpen: true },
+        });
+        if (command === "terminal.find") setFindFocusId((id) => id + 1);
+        else if (event.key === "Escape" && findFocusId > 0) closeFind();
+        else return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+    >
+      <div ref={attachContainer} tabIndex={-1} className="relative h-full w-full" />
+      {findFocusId > 0 && (
+        <ThreadFindBar
+          open
+          terminalPlacement={find.nearTop ? "bottom" : "top"}
+          focusRequestId={findFocusId}
+          query={find.query}
+          matchCount={find.total}
+          activeIndex={find.index}
+          navigationId={find.navigationId}
+          settled
+          status={null}
+          onQueryChange={(query) => search(query, -1)}
+          onNext={() => search(find.query, find.index + 1)}
+          onPrevious={() => search(find.query, find.index - 1)}
+          onClose={closeFind}
+        />
+      )}
+    </div>
   );
 }
 

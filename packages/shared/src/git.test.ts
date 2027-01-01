@@ -18,19 +18,19 @@ import {
 
 describe("normalizeGitRemoteUrl", () => {
   it("canonicalizes equivalent GitHub remotes across protocol variants", () => {
-    expect(normalizeGitRemoteUrl("git@github.com:F4Tools/F4Code.git")).toBe(
+    expect(normalizeGitRemoteUrl("git@github.com:F4Code/F4Code.git")).toBe(
       "github.com/f4code/f4code",
     );
-    expect(normalizeGitRemoteUrl("https://github.com/F4Tools/F4Code.git")).toBe(
+    expect(normalizeGitRemoteUrl("https://github.com/F4Code/F4Code.git")).toBe(
       "github.com/f4code/f4code",
     );
-    expect(normalizeGitRemoteUrl("ssh://git@github.com/F4Tools/F4Code")).toBe(
+    expect(normalizeGitRemoteUrl("ssh://git@github.com/F4Code/F4Code")).toBe(
       "github.com/f4code/f4code",
     );
-    expect(normalizeGitRemoteUrl("https://github.com/F4Tools/F4Code.git?view=compact")).toBe(
+    expect(normalizeGitRemoteUrl("https://github.com/F4Code/F4Code.git?view=compact")).toBe(
       "github.com/f4code/f4code",
     );
-    expect(normalizeGitRemoteUrl("https://github.com/F4Tools/F4Code.git#section")).toBe(
+    expect(normalizeGitRemoteUrl("https://github.com/F4Code/F4Code.git#section")).toBe(
       "github.com/f4code/f4code",
     );
     expect(normalizeGitRemoteUrl("https://code.example.test/team/%C3%84pp.git")).toBe(
@@ -52,10 +52,10 @@ describe("normalizeGitRemoteUrl", () => {
   });
 
   it("preserves nested group paths for providers like GitLab", () => {
-    expect(normalizeGitRemoteUrl("git@gitlab.com:F4Tools/platform/F4Code.git")).toBe(
+    expect(normalizeGitRemoteUrl("git@gitlab.com:F4Code/platform/F4Code.git")).toBe(
       "gitlab.com/f4code/platform/f4code",
     );
-    expect(normalizeGitRemoteUrl("https://gitlab.com/F4Tools/platform/F4Code.git")).toBe(
+    expect(normalizeGitRemoteUrl("https://gitlab.com/F4Code/platform/F4Code.git")).toBe(
       "gitlab.com/f4code/platform/f4code",
     );
   });

@@ -51,7 +51,7 @@ const serveFakeRelease = Effect.fn("test.serveFakeRelease")(function* (
   root: string,
   executable = `#!/bin/sh
 if [ -n "$F4CODE_TEST_CALLS" ]; then echo "$*|$F4CODE_NPM_LAUNCHER_PATH" >> "$F4CODE_TEST_CALLS"; fi
-if [ "$1" = "--version" ]; then echo "${VERSION}"; exit 0; fi
+if [ "$1" = "--version" ]; then echo "f4 v${VERSION}"; exit 0; fi
 echo "stub $* launcher=$F4CODE_NPM_LAUNCHER_PATH"
 exit 7
 `,
@@ -335,7 +335,7 @@ fs.readFileSync = (file, ...rest) => {
           cwd: root,
           env: { ...env, F4CODE_HOME: staleOnlyHome },
         });
-        assert.equal(replaced.stdout.trim(), VERSION, replaced.stderr);
+        assert.equal(replaced.stdout.trim(), `f4 v${VERSION}`, replaced.stderr);
         assert.equal(replaced.exitCode, 0);
         assert.deepStrictEqual(
           yield* fs.readDirectory(path.join(staleOnlyHome, "runtime/versions")),
@@ -363,6 +363,7 @@ fs.readFileSync = (file, ...rest) => {
         const path = yield* Path.Path;
         for (const executable of [
           "#!/f4-test-missing-loader\n",
+          "#!/bin/sh\necho f4 v9.9.9\n",
           '#!/bin/sh\necho "runtime loader failed" >&2\nexit 42\n',
           "#!/bin/sh\nkill -TERM $$\n",
           '#!/bin/sh\ntrap \'echo caught > "$F4CODE_TEST_TERM"; exit 42\' TERM\necho ready > "$F4CODE_TEST_READY"\nwhile :; do :; done\n',
@@ -376,16 +377,22 @@ fs.readFileSync = (file, ...rest) => {
           const home = path.join(root, "home");
           const dir = path.join(home, "runtime/versions", VERSION);
           const probeTimeoutHook = path.join(root, "probe-timeout.mjs");
-          yield* fs.writeFileString(
-            probeTimeoutHook,
-            `import childProcess from "node:child_process";
+          if (executable.includes("trap")) {
+            // Start the fixture with the system shell so the short probe deadline doesn't include
+            // macOS checking a newly extracted executable for the first time.
+            yield* fs.writeFileString(
+              probeTimeoutHook,
+              `import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 const { spawnSync } = childProcess;
-childProcess.spawnSync = (command, args, options) => spawnSync(command, args,
-  options?.timeout === undefined ? options : { ...options, timeout: 500 });
+childProcess.spawnSync = (command, args, options) =>
+  options?.timeout === undefined
+    ? spawnSync(command, args, options)
+    : spawnSync("/bin/sh", [command, ...args], { ...options, timeout: 500 });
 syncBuiltinESMExports();
 `,
-          );
+            );
+          }
           const env = {
             PATH: (yield* HostProcess.Environment).PATH,
             F4CODE_HOME: home,
@@ -396,7 +403,11 @@ syncBuiltinESMExports();
           const launcher = path.join(output.packageDir, "bin/f4.mjs");
           const failed = yield* run(
             process.execPath,
-            ["--import", probeTimeoutHook, launcher, "serve"],
+            [
+              ...(executable.includes("trap") ? ["--import", probeTimeoutHook] : []),
+              launcher,
+              "serve",
+            ],
             { cwd: root, env },
           );
           assert.equal(failed.exitCode, 1, failed.stderr);

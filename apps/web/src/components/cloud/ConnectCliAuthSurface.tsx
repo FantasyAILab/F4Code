@@ -1,4 +1,4 @@
-import { useCloudAuth as useAuth, useCloudClient as useClerk } from "../../cloud/managedAuth";
+import { getCloudAuth as useAuth, getCloudClient as useClerk } from "../../cloud/managedAuth";
 import { readConnectAuthorizeRequest } from "@f4code/shared/connectAuth";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -10,7 +10,7 @@ import {
 import { isElectron } from "../../env";
 import { StandalonePage, StandalonePageHeader } from "../ui/standalone-page";
 import { resolveClerkSignInProps } from "../clerk/authRedirect";
-import { retryClerkLoad, useClerkLoadFailed } from "../clerk/clerkLoadFailure";
+import { retryClerkLoad, isClerkLoadFailed } from "../clerk/clerkLoadFailure";
 import { Button } from "../ui/button";
 
 const invalidLinkMessage = {
@@ -27,7 +27,7 @@ export function ConnectCliAuthorizeSurface() {
   const m = useMessages();
   const clerk = useClerk();
   const { isLoaded, isSignedIn } = useAuth();
-  const loadFailed = useClerkLoadFailed();
+  const loadFailed = isClerkLoadFailed();
   const signInOpened = useRef(false);
   const redirecting = useRef(false);
 

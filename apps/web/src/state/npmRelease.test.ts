@@ -52,6 +52,13 @@ const configFor = (environmentId: EnvironmentId | null, supported = true) =>
     providers: [],
     availableEditors: [],
     settings: {},
+    observability: {
+      logsDirectoryPath: "/test/logs",
+      localTracingEnabled: false,
+      otlpTracesEnabled: false,
+      otlpMetricsEnabled: false,
+      otlpLogsEnabled: false,
+    },
   });
 
 function setup(supported = true) {

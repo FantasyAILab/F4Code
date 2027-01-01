@@ -24,6 +24,11 @@ SGLang, and on Linux every port the machine listens on) and on hosts you already
 a model and an agent, and it registers the server, links the agent to it, and makes that model
 the default for new threads. Running it again reuses what it set up before.
 
+When F4code finds one model on the same machine that reports tool support and an installed
+agent can use it, choose **Use this model** to accept the suggested setup. **More options**
+lets you change the agent or enter a different address. **Tool support unknown** means the
+server did not provide enough information. F4code does not generate a test response to check.
+
 The search never sends a saved API key. A server that wants a key shows as **Needs an API key**;
 add it below with its key. A server on another machine is found only on its usual ports; enter
 its address if it uses another one.
@@ -112,6 +117,18 @@ cache; see [Compaction on Linked Servers](./providers-pi.md#compaction-on-linked
 
 ### See what your hardware did
 
+In **Settings → Inference**, compare the servers on your connected machines. On web or desktop,
+choose **View servers** to manage a different machine. On mobile, use the environment filter.
+**F4** shows requests active and queued in that environment. **Engine** shows the load the model
+server reported at its last check, including work from other clients. **VRAM** appears when the
+server reports used and free GPU memory.
+
+While a request runs, the thread shows its destination. For example, `rtx → spark` means
+that Spark is handling the request after a fallback from RTX. **TTFT** measures the time from
+dispatch to the first generated content. Live output speed appears when the engine sends token
+counts during generation. Engines that send counts only at the end can show speed in **Last
+request** after the reply finishes.
+
 The **Local compute** section of **Usage → Cost** and **Usage → Tokens** totals those records by server, model and purpose (chat or background
 writing) for the last day or week: requests, failures, tokens, the share of the prompt served
 from cache, and median and 95th percentile queue wait, time to first token and decode speed. The
@@ -121,11 +138,9 @@ yourself. Local models show **Local** instead of a price, even when a cloud API 
 the same name, and never add to the cost total. Set a price for one in Usage to see an estimated
 equivalent API spend on its row.
 
-In a thread, the details panel's **Last request** row shows the most recent request's prompt
-size, cached share and time to first token. Its tooltip names the server that answered,
-including when a fallback did, and notes when the instructions or tools changed or a different
-server answered than for the previous request. Compare those notes with the cached share when a
-request starts slowly.
+In a thread, **Last request** shows the server that answered, prompt size, cached share,
+time to first token and output speed. If a request starts slowly, check the details for a
+change in instructions, tools or server and compare it with the cached share.
 
 ## Choose a provider
 
@@ -133,7 +148,7 @@ request starts slowly.
 | -------- | ----------------------------------------------------------------------------------- | ----------------------------------- |
 | Pi       | Pi's `~/.pi/agent/models.json`                                                      | OpenAI Chat Completions             |
 | OpenCode | OpenCode's `opencode.json`, or a link to a registered server                        | OpenAI Chat Completions             |
-| Claude   | The instance's **Environment variables** in F4code                                 | Anthropic Messages (`/v1/messages`) |
+| Claude   | The instance's **Environment variables** in F4code                                  | Anthropic Messages (`/v1/messages`) |
 | Codex    | Codex's `config.toml`, with the instance's setup set to use your existing Codex CLI | OpenAI Responses (`/v1/responses`)  |
 
 Pi and OpenCode work with the widest range of servers. Use the model's exact ID
@@ -236,6 +251,19 @@ tools are turned off. Codex sends F4code's own tools as a tool group that some s
 ("function tools only"); on such a server, threads fail until it accepts them. While the linked
 server is down or cannot serve the Responses API, the instance lists no models and its threads
 wait: Codex never falls back to your OpenAI login. Disable the server to use that login again.
+
+## Restrict inference to this machine
+
+Turn on **Settings → Inference → Local inference only** for the environment that runs your
+project. New turns and background writing require a managed model on that machine. Link Pi,
+OMP, OpenCode or Codex to an enabled server at `localhost`, `127.0.0.1` or `[::1]`. For Pi,
+OMP and OpenCode, pick the `f4-<server>/<model>` entry. A manual **Runs local models** mark
+does not qualify. Remote fallbacks and direct text generators are unavailable even if you
+previously selected **Any provider**.
+
+Turn it off to use your saved providers and servers again. A phone or remote browser can
+still control the environment. Finish existing runs before switching. This setting cannot
+recall requests already sent, or restrict networking by tools, provider CLIs or local proxies.
 
 ## Mark the instance as local
 

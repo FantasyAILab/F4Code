@@ -1,3 +1,4 @@
+import { hasLoopbackGateway } from "../inference/localInference.ts";
 import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
@@ -13,7 +14,6 @@ import * as NodeUtil from "node:util";
 
 import * as HostProcess from "@f4code/shared/HostProcess";
 import { resolveCommandPath } from "@f4code/shared/shell";
-import { noNameServerAnswers } from "@f4code/provider-noname/server";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -88,6 +88,10 @@ export const deriveProviderInstanceConfigMap = (
 
   // The registry stamps the envelope's mark, so a link's locality is resolved into it here.
   for (const [rawInstanceId, entry] of Object.entries(merged)) {
+    if (settings.localInferenceOnly && !hasLoopbackGateway(settings, entry)) {
+      merged[rawInstanceId] = { ...entry, enabled: false };
+      continue;
+    }
     if (entry.inferenceServerId === undefined) continue;
     const { inference: _mark, ...unmarked } = entry;
     merged[rawInstanceId] = isLocalProviderInstance(entry, settings.inferenceServers)
@@ -155,9 +159,7 @@ const commandOnPath = (command: string) =>
 /** Agents that run local models, and how to tell one is on this machine. */
 const LOCAL_AGENT_DETECTORS: ReadonlyArray<LocalAgentDetector> = [
   { driver: ProviderDriverKind.make("pi"), found: commandOnPath("pi") },
-  { driver: ProviderDriverKind.make("omp"), found: commandOnPath("omp") },
   { driver: ProviderDriverKind.make("opencode"), found: commandOnPath("opencode") },
-  { driver: ProviderDriverKind.make("noname"), found: noNameServerAnswers() },
 ];
 
 /**

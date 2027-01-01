@@ -115,28 +115,24 @@ deployed relay URL and tracing configuration into the repository-root `.env`, so
 builds point at the relay that was just deployed without copying values manually. It runs only when
 one of those outputs changed, and `F4CODE_RELAY_CLIENT_CONFIG_ENV` redirects it to another file.
 
-### Deployment CI
+### Optional deployment automation
 
-The relay is versioned separately from client releases. `.github/workflows/deploy-relay.yml` deploys
-the shared Alchemy `prod` stage on every push to `main`. Stable and nightly release builds both
-resolve their static public config from the same
-`production` GitHub environment. Labeling a same-repository PR `relay:preview` deploys a `pr-<number>`
-stage, and the cleanup workflow tears it down; see
-[`relay-preview.yml`](../../.github/workflows/relay-preview.yml). Developers can
-deploy personal non-production stages locally with any stage name other than `prod`.
+The fork ships without automatic relay deployments. Deploy a separate stage with the commands
+above. If you maintain a deployment workflow, keep account credentials separate from the
+worker's runtime configuration.
 
-The repository must define these Actions variables shared by relay deployments:
+Alchemy uses these account variables:
 
 - `CLOUDFLARE_ACCOUNT_ID`
 - `PLANETSCALE_ORGANIZATION`
 
-The repository must define these Actions secrets shared by relay deployments:
+Alchemy also needs these account secrets.
 
 - `CLOUDFLARE_API_TOKEN`
 - `PLANETSCALE_API_TOKEN_ID`
 - `PLANETSCALE_API_TOKEN`
 
-The `production` GitHub environment must define these Actions variables:
+Configure the production stage with these variables.
 
 - `RELAY_API_ZONE_NAME`
 - `RELAY_TUNNEL_ZONE_NAME`
@@ -149,7 +145,7 @@ The `production` GitHub environment must define these Actions variables:
 - `APNS_KEY_ID`
 - `APNS_BUNDLE_ID`
 
-The `production` GitHub environment must define these Actions secrets:
+Keep the following values in the production secret store.
 
 - `CLERK_SECRET_KEY`
 - `APNS_PRIVATE_KEY`
@@ -158,12 +154,5 @@ The `production` GitHub environment must define these Actions secrets:
   F4 Chat account link is off. Local and preview stages can set `F4CHAT_URL` to point
   at another F4 Chat deployment; production uses `https://f4.chat`.
 
-The account-scoped repository credentials are consumed by Alchemy while provisioning relay stages; they
-are not bound into the relay Worker. The release workflow reads the production relay's
-derived public URL and Clerk publishable key from the same environment for downstream desktop, CLI,
-and hosted web builds.
-
-See:
-
-- [F4 Connect setup](../../docs/operations/connect-setup.md) for Clerk keys, JWT templates, and sign-up restrictions.
-- [F4 Connect architecture](../../docs/internals/f4-connect.md) for environment linking and trust boundaries.
+See [F4 Connect setup](../../docs/operations/02_connect-setup.md) and
+[F4 Connect architecture](../../docs/internals/06_f4-connect.md) for deployment and trust boundaries.

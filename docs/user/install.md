@@ -10,14 +10,21 @@ launch F4code and configure providers afterwards.
 
 ## Command line
 
+Check [F4Code releases](https://github.com/melonlee/f4code/releases) first. A
+standalone install needs both `SHA256SUMS` and an `f4-<version>-<platform>`
+archive. A release with only a macOS disk image includes the CLI in the
+desktop app. For other machines, [build from source](#build-from-source).
+
+When your platform has an archive, run the installer for macOS or Linux.
+
 ```bash
-curl -fsSL https://f4code.dev/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/melonlee/f4code/main/scripts/install.sh | sh
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-irm https://f4code.dev/install.ps1 | iex
+irm https://raw.githubusercontent.com/melonlee/f4code/main/scripts/install.ps1 | iex
 ```
 
 This installs the `f4` command to `~/.local/bin`. If that folder is not on your
@@ -47,87 +54,41 @@ command it names and open the pairing URL to connect to that server. Stop it
 before starting a replacement, or use a different `--base-dir` for an
 independent server.
 
-To try F4code once without installing it, run `npx f4@latest` instead (needs
-Node.js for `npx`). It offers to install the `f4` command first. If you say no,
-it asks again at the next minor release, and `npx f4 install` installs it later.
-`npx f4` always runs the version npm picked, even when a `f4` is installed. On
-the nightly train, run your installed `f4` (for example `f4 connect`), not
-`npx f4`, which runs the latest stable release.
+### Build from source
 
-### Intel Macs
-
-There is no `f4` executable for Intel Macs (the desktop app is available). To
-run a server there, build it from source with `vp`, which provides the Node version it needs
-([Install vp](../operations/00_development.md#first-checkout)):
+Install Git, Node 26 and pnpm 12. Clone the F4Code repository and build the server.
 
 ```bash
-git clone https://github.com/pingdotgg/t3code
-cd f4code && vp i && vp run build:desktop
-node apps/server/dist/bin.mjs
+git clone https://github.com/melonlee/f4code.git
+cd f4code
+pnpm install
+pnpm run build:desktop
+node apps/server/dist/bin.mjs --version
 ```
 
-`f4 update` and the background service do not apply to a server run this way;
-update it with `git pull` and a rebuild.
+Run `node apps/server/dist/bin.mjs` to start. For SSH, check out the matching
+release tag (for example `git checkout v0.1.13`) before installing dependencies.
+Make the following executable script available as `f4` on the remote shell's
+`PATH`, using the absolute path to your checkout.
+
+```sh
+#!/bin/sh
+exec node "/absolute/path/to/f4code/apps/server/dist/bin.mjs" "$@"
+```
+
+Check that `ssh your-host f4 --version` prints the expected version. A desktop
+can also use a mirror of the standalone release archives by setting
+`F4CODE_RELEASE_BASE_URL` to the mirror's download root. The mirror must serve
+`v<version>/SHA256SUMS` and the corresponding archives.
+
+For a source build, update by checking out the new tag and repeating the
+install and build steps. Restart the server after rebuilding.
 
 ## Desktop app
 
-Download a release from [GitHub Releases](https://github.com/pingdotgg/t3code/releases),
-or use a package manager:
-
-| Platform           | Install                                                      |
-| ------------------ | ------------------------------------------------------------ |
-| Windows            | `winget install F4Tools.F4Code`                              |
-| Windows (Scoop)    | `scoop install extras/f4code`                                |
-| macOS              | `brew install --cask f4code`                                |
-| Debian, Ubuntu     | `sudo apt install ./F4-Code-*.deb`                           |
-| Arch Linux         | `yay -S f4code-bin`                                          |
-| Arch Linux nightly | `yay -S f4code-nightly-bin`                                  |
-| Nix                | `nix profile add github:NixOS/nixpkgs/nixos-unstable#f4code` |
-
-### Linux
-
-AppImage and `.deb` downloads are available for x86_64 and ARM64. Check your
-architecture with `uname -m`: for `x86_64`, choose a file ending in
-`x86_64.AppImage` or `amd64.deb`; for `aarch64`, choose `arm64.AppImage` or
-`arm64.deb`.
-
-To launch an AppImage, open a terminal in its download folder. Replace
-`F4-Code.AppImage` below with the exact filename you downloaded:
-
-```bash
-chmod +x ./F4-Code.AppImage
-./F4-Code.AppImage
-```
-
-The `.deb` updates itself like the other desktop builds. It asks for your
-password to install each update. If your desktop has no password prompt, the
-update fails. Download the new `.deb` and install it the same way.
-
-The AUR packages support x86_64 and ARM64.
-Update AUR installs with your AUR helper, such as `yay -Syu`, instead of the
-in-app updater.
-
-### Nix (nixpkgs)
-
-F4code is maintained in [nixpkgs](https://github.com/NixOS/nixpkgs/tree/nixos-unstable/pkgs/by-name/f4/f4code).
-The command above installs from `nixos-unstable` and requires Nix 2.30 or later with
-`nix-command` and `flakes` enabled. Launch the desktop app with `f4code-desktop`;
-the package also includes the `f4` command.
-
-On NixOS, you can instead add the package to your system configuration, using
-a nixpkgs revision that includes `f4code`:
-
-```nix
-environment.systemPackages = [ pkgs.f4code ];
-```
-
-Apply the change with `sudo nixos-rebuild switch`. For Home Manager, add
-`pkgs.f4code` to `home.packages` and run `home-manager switch`.
-
-Update a profile installation with `nix profile upgrade f4code`. For NixOS or
-Home Manager, update your configuration's nixpkgs input or channel and rebuild.
-Nix manages both the desktop app and the bundled
-`f4` command; use Nix to update them instead of the in-app updater or `f4 update`.
+Download the Apple silicon `arm64.dmg` from
+[GitHub Releases](https://github.com/melonlee/f4code/releases). On other
+platforms without a matching installer, [build from source](#build-from-source).
 
 ### The `f4` command
 
@@ -169,18 +130,9 @@ folder paths, so in the web app use **Add project** instead.
 
 ## Mobile app
 
-Install F4code from the
-[App Store](https://apps.apple.com/us/app/f4code-remote-claude-more/id6787819824) or
-[Google Play](https://play.google.com/store/apps/details?id=com.f4code.f4code).
-The phone connects to a server on another machine. Follow
-[remote access](./remote-access.md) to link it through F4 Connect or a pairing URL.
-
-Store links and QR codes are also available in **Settings → About → Mobile app**
-on web and desktop. The store apps work with both stable and Nightly servers. Test builds are optional:
-
-- **iPhone and iPad:** TestFlight is invite-only.
-- **Android:** download an APK from the
-  [Android beta releases](https://github.com/pingdotgg/t3code/releases?q=android-beta-).
+Build the [mobile client from source](../../apps/mobile/README.md). The phone
+connects to a server on another machine. Follow [remote access](./remote-access.md)
+to pair with your server.
 
 If the app crashes during launch, open Settings → Diagnostics on the next launch
 that succeeds. It lists startup crashes from the last 7 days with the error and
@@ -193,7 +145,8 @@ before sharing.
 Open **Settings → Providers** in the web or desktop app, select the environment,
 and enable the provider you want. Installation, login, and configuration belong
 to that environment's machine, even when you connect from a phone or another
-computer.
+computer. Codex, Claude, OpenCode and Pi have dedicated entries. Open **Add provider** for
+other agents. Your configured instances stay visible even when turned off.
 
 | Provider            | Install and authenticate                                                                                                                                  |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -204,7 +157,7 @@ computer.
 | Grok Build          | Install [Grok Build CLI](https://x.ai/cli), then run `grok login`.                                                                                        |
 | Kiro                | Install [Kiro CLI](https://kiro.dev/docs/cli/), then run `kiro-cli login`.                                                                                |
 | OpenCode            | Install [OpenCode](https://opencode.ai), then run `opencode auth login`.                                                                                  |
-| Antigravity         | Install and sign in with Google from F4code's provider settings.                                                                                         |
+| Antigravity         | Install and sign in with Google from F4code's provider settings.                                                                                          |
 | Pi                  | Install [Pi](./providers-pi.md#set-up-pi) with Node.js 22.19 or newer, then run `pi` and `/login`.                                                        |
 | Muse Code           | Install [Muse Code](https://dev.meta.ai/docs/muse-code) on the server, run `muse login`, then enable it in Settings → Providers.                          |
 | fx                  | Install [fx](https://fx.sh) with `curl -fsSL https://fx.sh/setup.sh \| bash`, then run `fx login`.                                                        |

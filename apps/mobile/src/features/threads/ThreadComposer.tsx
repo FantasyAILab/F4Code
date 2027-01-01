@@ -152,6 +152,7 @@ export interface ThreadComposerProps {
     readonly toggleKeepFullHistory: () => void;
   } | null;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
+  readonly onForkLatest?: (() => void) | undefined;
   readonly onFreshSession?: () => void;
   readonly offersSideChat?: boolean;
   readonly serverConfig: F4ServerConfig | null;
@@ -380,6 +381,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     // A redirect's text answers its approval, so `/side` there is that text.
     sideChat: !props.redirectsApproval,
     usageLimits: usageLimitsOffered,
+    fork: props.onForkLatest !== undefined && draftContext === undefined,
     freshSession: props.onFreshSession !== undefined && draftContext === undefined,
   });
   const sendPresentation = resolveComposerSendPresentation(
@@ -445,6 +447,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     onOpenModelPicker: settingsSheetPresentation.open,
     modelOptions: mentionModelOptions,
     modelProviders: props.serverConfig?.providers,
+    onForkLatest:
+      draftContext === undefined && draftAttachments.length === 0 ? props.onForkLatest : undefined,
     ...(props.onFreshSession === undefined ? {} : { onFreshSession: props.onFreshSession }),
     offersSideChat: props.offersSideChat === true,
   });

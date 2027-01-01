@@ -107,6 +107,7 @@ import {
 } from "@f4code/client-runtime/state/subagentRuntime";
 import {
   getUserQueuedThreadRuns,
+  latestForkTarget,
   threadCanSteer,
   threadSupportsProviderHandoff,
 } from "@f4code/client-runtime/state/thread-workflows";
@@ -3034,6 +3035,24 @@ export default function ChatView(props: ChatViewProps) {
       composerDraftTarget,
       setThreadError,
     });
+  const forkTarget =
+    !embedded &&
+    !queuedRunEdit.isEditing &&
+    canOperateThread &&
+    isServerThread &&
+    !activeEnvironmentUnavailable &&
+    !threadDetailLoading &&
+    !isPreparingWorktree
+      ? latestForkTarget(serverProjection)
+      : null;
+  const forking = useRef(false);
+  const forkLatest = useStableCallback(() => {
+    if (forking.current || !forkTarget) return;
+    forking.current = true;
+    void onForkFromRunStable(forkTarget).finally(() => {
+      forking.current = false;
+    });
+  });
   const onCompactContext = () => {
     if (compactDisabled) return;
     void sendStandaloneCommand("/compact", gt("Failed to compact context."));
@@ -3125,6 +3144,7 @@ export default function ChatView(props: ChatViewProps) {
     panelAnimationsActive,
     panelAnimationDurationMs,
     keepFullHistory,
+    onForkLatest: forkTarget ? forkLatest : undefined,
     freshSessionAvailable: freshSessionCommandAvailable,
     resumeCompactionTokens,
     usageLimitsKey,
@@ -3256,11 +3276,10 @@ export default function ChatView(props: ChatViewProps) {
     clientSettingsHydrated &&
     !needsLoadBalancing &&
     !activeEnvironmentUnavailable &&
-    !activePendingUserInput &&
-    true;
+    !activePendingUserInput;
   // oxlint-disable-next-line f4code/no-unreasoned-state-sync -- switches the draft to local mode, then resends the waiting message once sending is idle
   useEffect(() => {
-    if (!workLocallyResendReady || sendInFlightRef.current || false) {
+    if (!workLocallyResendReady || sendInFlightRef.current) {
       return;
     }
     if (sendEnvMode !== "local") {
@@ -3272,7 +3291,6 @@ export default function ChatView(props: ChatViewProps) {
     composerDraftTarget,
     resendAfterWorkLocallyStable,
     sendInFlightRef,
-    routeThreadKey,
     sendEnvMode,
     setDraftThreadContext,
     workLocallyResendReady,
@@ -3863,6 +3881,11 @@ export default function ChatView(props: ChatViewProps) {
                                 onToggleKeepFullHistory={toggleKeepFullHistoryStable}
                                 sideChatAvailable={sideChat.available}
                                 sideChatDisabledReason={sideChatDisabledReason}
+                                onForkLatest={
+                                  forkTarget && !composerHasNonPromptContent
+                                    ? forkLatest
+                                    : undefined
+                                }
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined
                                 }

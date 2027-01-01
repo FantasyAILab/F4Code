@@ -77,6 +77,14 @@ export const make = Effect.gen(function* () {
   });
 
   const connect = Effect.fn("TextGenerators.connect")(function* (config: TextGeneratorConfig) {
+    const allowed = yield* settingsService.getSettings.pipe(
+      Effect.map((settings) => !settings.localInferenceOnly),
+      Effect.orElseSucceed(() => false),
+    );
+    if (!allowed)
+      return yield* new TextGeneratorRequestError({
+        detail: "Direct model APIs are unavailable in local inference mode.",
+      });
     const label = generatorLabel(config);
     const apiKey = yield* requireSettingsSecret(secrets, config.apiKey).pipe(
       Effect.mapError((cause) => new TextGeneratorRequestError({ detail: cause.message, cause })),

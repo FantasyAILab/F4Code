@@ -1,62 +1,7 @@
-import type { DesktopBridge, DesktopCliCommandState, DesktopUpdateState } from "@f4code/contracts";
-import { describe, expect, it, vi } from "vite-plus/test";
+import type { DesktopUpdateState } from "@f4code/contracts";
+import { describe, expect, it } from "vite-plus/test";
 
-import {
-  type BootErrorEnvironment,
-  buildErrorReport,
-  resolveTriageCommand,
-  updateActionFor,
-} from "./bootError";
-
-const desktopWith = (getState: () => Promise<DesktopCliCommandState>) =>
-  ({ cliCommand: { getState } }) as unknown as DesktopBridge;
-
-const notOnPath = (launcherPath: string | null): DesktopCliCommandState => ({
-  supported: launcherPath !== null,
-  installedPath: null,
-  onPath: false,
-  launcherPath,
-});
-
-describe("resolveTriageCommand", () => {
-  it("prefers f4 on PATH, then the desktop launcher", async () => {
-    const onPath = { ...notOnPath("/home/me/.f4/bin/f4"), onPath: true };
-    await expect(resolveTriageCommand(desktopWith(async () => onPath))).resolves.toBe("f4 triage");
-    await expect(
-      resolveTriageCommand(desktopWith(async () => notOnPath("/home/me/.f4/bin/f4"))),
-    ).resolves.toBe("/home/me/.f4/bin/f4 triage");
-  });
-
-  it("quotes launcher paths for the shell that runs them", async () => {
-    await expect(
-      resolveTriageCommand(desktopWith(async () => notOnPath("/Users/O'Neil/.f4/bin/f4"))),
-    ).resolves.toBe(`'/Users/O'"'"'Neil/.f4/bin/f4' triage`);
-    await expect(
-      resolveTriageCommand(desktopWith(async () => notOnPath("C:\\Users\\Me\\.f4\\bin\\f4.cmd"))),
-    ).resolves.toBe("C:\\Users\\Me\\.f4\\bin\\f4.cmd triage");
-    await expect(
-      resolveTriageCommand(
-        desktopWith(async () => notOnPath("C:\\Users\\Jo O'Neil\\.f4\\bin\\f4.cmd")),
-      ),
-    ).resolves.toBe("& 'C:\\Users\\Jo O''Neil\\.f4\\bin\\f4.cmd' triage");
-  });
-
-  it("falls back to npx without a usable desktop launcher", async () => {
-    using _warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    await expect(resolveTriageCommand(undefined)).resolves.toBe("npx f4 triage");
-    await expect(resolveTriageCommand({} as DesktopBridge)).resolves.toBe("npx f4 triage");
-    await expect(resolveTriageCommand(desktopWith(async () => notOnPath(null)))).resolves.toBe(
-      "npx f4 triage",
-    );
-    const staleWindowsPathEntry = { ...notOnPath(null), supported: true, onPath: true };
-    await expect(
-      resolveTriageCommand(desktopWith(async () => staleWindowsPathEntry)),
-    ).resolves.toBe("npx f4 triage");
-    await expect(
-      resolveTriageCommand(desktopWith(() => Promise.reject(new Error("ipc closed")))),
-    ).resolves.toBe("npx f4 triage");
-  });
-});
+import { type BootErrorEnvironment, buildErrorReport, updateActionFor } from "./bootError";
 
 const environment: BootErrorEnvironment = {
   version: "0.1.3-nightly.20261026.3707",

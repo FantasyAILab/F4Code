@@ -129,6 +129,7 @@ import {
 import { openSettings } from "../settings/settings-navigation";
 import { ThreadInspectorHeader, type ThreadInspectorPresentation } from "./thread-inspector-header";
 import { InspectorContentScope, ThreadInspectorPreview } from "./thread-inspector-preview";
+import { useForkFromResponse } from "./useForkFromResponse";
 import { useStartSideChat } from "./useStartSideChat";
 import { useThreadStatusAnnouncements } from "./useThreadStatusAnnouncements";
 import type { ThreadInspectorMode, ThreadInspectorTarget } from "./thread-inspector-navigation";
@@ -393,7 +394,20 @@ function ThreadRouteContent(
   const selectedThreadDetail = Option.getOrNull(selectedThreadDetailState.data);
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const startSideChat = useStartSideChat();
-  const composer = useThreadComposerState({ startSideChat });
+  const { fork } = useForkFromResponse();
+  const composer = useThreadComposerState({
+    startSideChat,
+    ...(selectedThread && canOperateThread
+      ? {
+          forkFromResponse: (target) =>
+            fork({
+              ...target,
+              environmentId: selectedThread.environmentId,
+              sourceTitle: selectedThread.title,
+            }),
+        }
+      : {}),
+  });
   const gitState = useSelectedThreadGitState();
   const gitActions = useSelectedThreadGitActions();
   const requests = useSelectedThreadRequests();
@@ -1051,6 +1065,7 @@ function ThreadRouteContent(
               />
             )
           }
+          onForkLatest={composer.forkLatest}
           canOperateThread={canOperateThread}
           selectedThread={selectedThreadWithDraftSettings ?? selectedThread}
           selectedThreadDetailRef={selectedThreadDetailRef}

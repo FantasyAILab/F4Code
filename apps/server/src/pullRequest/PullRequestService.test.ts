@@ -1092,7 +1092,7 @@ it.effect("reads a repository once when several worktrees share it", () =>
           id: "p2",
           title: "f4code worktree",
           workspaceRoot: "/b",
-          repository: "PingDotGG/F4Code",
+          repository: "PingDotGG/T3Code",
         }),
       ],
       providers: [
@@ -1225,7 +1225,7 @@ it.effect("puts the author a query names exactly ahead of those it only begins",
                 { login: "theo-browne", name: null, avatarUrl: null },
                 { login: "octocat", name: "Theo", avatarUrl: null },
                 { login: "julius", name: "Julius", avatarUrl: null },
-                { login: "f4dotgg", name: "theo", avatarUrl: null },
+                { login: "pingdotgg", name: "theo", avatarUrl: null },
               ],
               truncated: true,
             });
@@ -1239,7 +1239,7 @@ it.effect("puts the author a query names exactly ahead of those it only begins",
     assert.deepStrictEqual(queries, ["theo"]);
     assert.deepStrictEqual(
       result.authors.map((author) => author.login),
-      ["octocat", "f4dotgg", "theo-browne"],
+      ["octocat", "pingdotgg", "theo-browne"],
     );
     assert.strictEqual(result.truncated, true);
   }),

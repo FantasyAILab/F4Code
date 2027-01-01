@@ -2,10 +2,7 @@ import {
   EMPTY_SHELL_STATE,
   type EnvironmentShellSummary,
 } from "@f4code/client-runtime/state/shell";
-import {
-  BearerConnectionProfile,
-  BearerConnectionTarget,
-} from "@f4code/client-runtime/connection";
+import { BearerConnectionProfile, BearerConnectionTarget } from "@f4code/client-runtime/connection";
 import { EnvironmentId } from "@f4code/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Option from "effect/Option";

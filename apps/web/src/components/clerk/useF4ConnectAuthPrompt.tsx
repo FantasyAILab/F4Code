@@ -1,3 +1,3 @@
-export function useF4ConnectAuthPrompt() {
+export function getF4ConnectAuthPrompt() {
   return { openAuthPrompt: () => {} };
 }

@@ -34,7 +34,7 @@ vi.mock("@react-navigation/native", () => ({
 }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => null }));
 vi.mock("../cloud/CloudAuthProvider", () => ({
-  useCloudAuth: () => ({ isLoaded: false, isSignedIn: false }),
+  getCloudAuth: () => ({ isLoaded: false, isSignedIn: false }),
 }));
 vi.mock("expo-camera", () => ({
   CameraView: () => null,

@@ -110,7 +110,7 @@ function tool(
 const F4_MCP_SERVER_ALIASES = new Set([
   "f4code",
   "f4_code",
-  "f4code",
+  "f4-code",
   "f4code-direct",
   "f4_code_direct",
 ]);
@@ -478,10 +478,7 @@ function parseF4McpToolName(value: string): string | null {
       : null;
   }
 
-  const namespaceMatch =
-    /^(?<server>f4[-_]code[-_]direct|f4code|f4_code|f4code)(?:[.:/]|\s*·\s*)(?<tool>.+)$/i.exec(
-      label,
-    );
+  const namespaceMatch = /^f4[-_]?code(?:[-_]direct)?(?:[.:/]|\s*·\s*)(?<tool>.+)$/i.exec(label);
   if (namespaceMatch?.groups) {
     return namespaceMatch.groups.tool ?? null;
   }

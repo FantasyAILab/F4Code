@@ -1,16 +1,12 @@
+<h1 align="center">
+  <a href="./docs/user/install.md">
+    <img src="./pics/features/f4code.webp" width="100%" alt="F4Code — Freedom 4 Code" />
+  </a>
+</h1>
+
 <p align="center">
   <a href="./README.md">English</a> · <a href="./README.zh-CN.md">简体中文</a>
 </p>
-
-<p align="center">
-  <a href="./docs/user/install.md">
-    <img src="./assets/prod/f4-black-web-icon-192x192.png" width="80" height="80" alt="F4Code" />
-  </a>
-</p>
-
-<h1 align="center">F4Code</h1>
-
-<p align="center">A GUI for coding agents that takes local models seriously.</p>
 
 <p align="center">
   <a href="./docs/user/install.md"><strong>Install</strong></a> ·
@@ -19,24 +15,16 @@
   <a href="./docs/user/faq.md">FAQ</a>
 </p>
 
-F4Code means "Freedom 4 (for) Code": freedom to choose your tools, models, and where your code
-runs.
+**F4Code** gives you the freedom to choose your coding agent, your model and where your code runs.
+Bring your existing subscription or run a model on your own machine.
 
-<p align="center">
-  <img src="f4code.png" width="100%" alt="The F4Code wordmark on a dark background" />
-</p>
-
-F4Code runs coding agents behind one fast interface. A Node WebSocket server wraps the agents you
-already have installed — Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse
-Code, fx — and serves web, desktop and mobile clients from the same threads.
-
-Think of it as a bring-your-own-subscription alternative to apps like Claude Desktop, Codex App,
-Cursor Glass and Conductor, with one difference that shapes the rest of the product: the model you
-point it at can be one running on your own laptop.
+A Node.js server connects desktop, web and mobile to the same threads over WebSocket. It runs
+the agents you already have installed, including Codex, Claude Code, Cursor, Grok, OpenCode,
+Antigravity, Kiro, Pi, Muse Code and fx.
 
 ## Switch agents and choose your editor
 
-![Switch between Cursor Agent, Codex and Claude Code, and open the project in Cursor, VS Code or Zed.](./pics/features/agents-and-editors-en.webp)
+![A paper plane takes off from three editor windows above a harbor.](./pics/features/agents-and-editors.webp)
 
 In **Settings → Providers**, choose which coding agents to enable for a project. Switch between
 them in the composer's model picker. On web and desktop, press **⌘/Ctrl + Shift + ↑/↓** while the
@@ -84,7 +72,7 @@ such as Cursor, VS Code or Zed.
 
 ## Local models come first
 
-![Run a model on your own machine and connect your coding agent to a local server such as Ollama or LM Studio.](./pics/features/local-models-en.webp)
+![A laptop connects directly to a local server inside a seaside cabin.](./pics/features/local-models.webp)
 
 - **One step to a local model.** From first run, Settings, the model picker, or the command palette,
   F4Code finds the servers on your machine (Ollama, LM Studio, llama.cpp, vLLM, SGLang, TensorFold),
@@ -108,7 +96,7 @@ Full detail is in [Local models](./docs/user/local-models.md).
 
 ## Three surfaces, one server
 
-![Continue the same conversation on your desktop, in a browser or on your phone by connecting to the same F4Code server.](./pics/features/cross-device-en.webp)
+![A paper plane carries the same conversation from a laptop to a phone.](./pics/features/cross-device.webp)
 
 - **Web** — served locally by the `f4` command, or pointed at any environment you run.
 - **Desktop** — an Electron app that bundles the server runner and can host remote connections.
@@ -116,7 +104,7 @@ Full detail is in [Local models](./docs/user/local-models.md).
 
 ## From diff to pull request
 
-![Review a task's changes in its own Git worktree, commit, push and open a pull request.](./pics/features/git-workflow-en.webp)
+![The F4 pilot follows a Git branch as it splits and rejoins over the sea.](./pics/features/git-workflow.webp)
 
 Open the **Diff** pane to see what the agent changed in a turn. To commit, push or open a pull
 request, expand the repository in the thread details panel. [Source control](./docs/user/source-control.md)
@@ -215,3 +203,7 @@ F4Code's own. [TRADEMARK.md](./TRADEMARK.md) holds the upstream policy on the T3
 Released under the [MIT License](./LICENSE), the same as upstream. That license covers source code
 only, not either project's trademarks or branding. Third-party notices are in
 [third-party-licenses](./third-party-licenses).
+
+<p align="center">
+  <img src="./assets/prod/logo.svg" width="112" alt="F4Code panda pilot" />
+</p>

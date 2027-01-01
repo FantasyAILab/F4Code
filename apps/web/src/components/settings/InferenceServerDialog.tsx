@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import type { EnvironmentId, InferenceServerConfig, InferenceServerId } from "@f4code/contracts";
 import * as Result from "effect/Result";
 import { useState } from "react";
@@ -64,6 +65,7 @@ export function InferenceServerDialog({
   readonly initialDraft?: InferenceServerDraft;
   readonly note?: string;
 }) {
+  const gt = useGT();
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const secretSources = useSecretSources(environmentId);
   const [draft, setDraft] = useState<InferenceServerDraft>(
@@ -102,12 +104,16 @@ export function InferenceServerDialog({
         <DialogHeader>
           <DialogTitle>
             {existing
-              ? `Edit ${inferenceServerDisplayName(existing.id, existing.config)}`
-              : "Add an inference server"}
+              ? gt("Edit {name}", {
+                  name: inferenceServerDisplayName(existing.id, existing.config),
+                })
+              : gt("Add an inference server")}
           </DialogTitle>
           <DialogDescription>
-            An OpenAI-compatible model server that {environmentLabel} can reach. localhost means{" "}
-            {environmentLabel} itself.
+            {gt(
+              "An OpenAI-compatible model server that {environment} can reach. localhost means {environment} itself.",
+              { environment: environmentLabel },
+            )}
             {note === undefined ? null : ` ${note}`}
           </DialogDescription>
         </DialogHeader>
@@ -121,7 +127,7 @@ export function InferenceServerDialog({
             }}
           >
             <div className="grid gap-1.5">
-              <Label htmlFor="inference-server-url">Base URL</Label>
+              <Label htmlFor="inference-server-url">{gt("Base URL")}</Label>
               <Input
                 id="inference-server-url"
                 placeholder="http://localhost:11434/v1"
@@ -137,10 +143,10 @@ export function InferenceServerDialog({
               <FieldError id="inference-server-url-error" message={shown.baseUrl} />
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="inference-server-name">Name (optional)</Label>
+              <Label htmlFor="inference-server-name">{gt("Name (optional)")}</Label>
               <Input
                 id="inference-server-name"
-                placeholder="Defaults to the host name"
+                placeholder={gt("Defaults to the host name")}
                 value={draft.name}
                 onChange={(event) => update({ name: event.target.value })}
                 maxLength={64}
@@ -152,10 +158,10 @@ export function InferenceServerDialog({
               <FieldError id="inference-server-name-error" message={shown.name} />
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="inference-server-key">API key (optional)</Label>
+              <Label htmlFor="inference-server-key">{gt("API key (optional)")}</Label>
               <SecretSourceInput
                 id="inference-server-key"
-                aria-label="API key"
+                aria-label={gt("API key")}
                 value={draft.apiKey}
                 sources={secretSources}
                 onChange={(event) => update({ apiKey: event.target.value })}
@@ -165,12 +171,12 @@ export function InferenceServerDialog({
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="inference-server-concurrency">
-                Max concurrent requests (optional)
+                {gt("Max concurrent requests (optional)")}
               </Label>
               <Input
                 id="inference-server-concurrency"
                 inputMode="numeric"
-                placeholder="Server default"
+                placeholder={gt("Server default")}
                 value={draft.maxConcurrency}
                 onChange={(event) => update({ maxConcurrency: event.target.value })}
                 aria-invalid={shown.maxConcurrency !== undefined}
@@ -184,7 +190,9 @@ export function InferenceServerDialog({
             </div>
             {fallbackOptions.length > 0 || draft.fallbackServerId !== "" ? (
               <div className="grid gap-1.5">
-                <Label id="inference-server-fallback-label">Fallback server (optional)</Label>
+                <Label id="inference-server-fallback-label">
+                  {gt("Fallback server (optional)")}
+                </Label>
                 <Select
                   value={draft.fallbackServerId}
                   onValueChange={(value) => update({ fallbackServerId: value ?? "" })}
@@ -200,13 +208,13 @@ export function InferenceServerDialog({
                   >
                     <SelectValue>
                       {draft.fallbackServerId === ""
-                        ? "None"
+                        ? gt("None")
                         : (fallbackOptions.find((option) => option.id === draft.fallbackServerId)
                             ?.name ?? draft.fallbackServerId)}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectPopup>
-                    <SelectItem value="">None</SelectItem>
+                    <SelectItem value="">{gt("None")}</SelectItem>
                     {fallbackOptions.map((option) => (
                       <SelectItem key={option.id} value={option.id}>
                         {option.name}
@@ -215,8 +223,9 @@ export function InferenceServerDialog({
                   </SelectPopup>
                 </Select>
                 <p id="inference-server-fallback-hint" className="text-xs text-muted-foreground">
-                  Takes requests while this server is down or unreachable, when it serves the same
-                  model.
+                  {gt(
+                    "Takes requests while this server is down or unreachable, when it serves the same model.",
+                  )}
                 </p>
                 <FieldError id="inference-server-fallback-error" message={shown.fallbackServerId} />
               </div>
@@ -225,14 +234,14 @@ export function InferenceServerDialog({
         </DialogPanel>
         <DialogFooter variant="bare">
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {gt("Cancel")}
           </Button>
           <Button
             type="submit"
             form="inference-server-form"
             disabled={!keyValid || (submitted && Result.isFailure(result))}
           >
-            {existing ? "Save changes" : "Add server"}
+            {existing ? gt("Save changes") : gt("Add server")}
           </Button>
         </DialogFooter>
       </DialogPopup>

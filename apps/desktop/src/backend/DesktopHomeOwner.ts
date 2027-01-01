@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - Probes the server's native SQLite ownership lock.
 import * as NodeSqlite from "node:sqlite";
 
+import { CLI_SOURCE_INSTALL_URL } from "@f4code/shared/cliRelease";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -96,8 +97,9 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
     onNone: () =>
       m(
         msg(
-          "Another F4code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `f4 update`. If the older launcher cannot update, run `f4 service uninstall` and optionally reinstall with `f4 service install` from a current CLI. Use `npx f4@latest` if `f4` is missing or outdated, and pass `--base-dir` with the service's F4 home to each command. Then reopen F4code. You can also set a separate F4CODE_HOME and pair with the running server.",
+          "Another F4code server is using this data directory, or an older service is configured for it. Stop that server or update the service. Run `f4 update`. If the launcher cannot update, run `f4 service uninstall`. To keep the service, reinstall it with `f4 service install` from a current CLI. Pass the service’s F4 home with `--base-dir` each time. If `f4` is missing or outdated, follow the instructions at {installUrl}. Then reopen F4code. You can also set a separate F4CODE_HOME and pair with the running server.",
         ),
+        { installUrl: CLI_SOURCE_INSTALL_URL },
       ),
     onSome: (owner) => {
       const variables = {

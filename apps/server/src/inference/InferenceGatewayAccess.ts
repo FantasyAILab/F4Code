@@ -12,6 +12,7 @@ import * as Stream from "effect/Stream";
 
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import { isLoopbackInferenceUrl } from "./localInference.ts";
 import * as Settings from "../serverSettings.ts";
 import * as InferenceServerRegistry from "./InferenceServerRegistry.ts";
 
@@ -36,6 +37,9 @@ function resolveManagedServer(
   const unmanaged = (reason: string) => ({ managed: false, reason, local: true }) as const;
   const config = settings.inferenceServers[serverId];
   if (config === undefined) return unmanaged(`Inference server ${name} is no longer registered.`);
+  if (settings.localInferenceOnly && !isLoopbackInferenceUrl(config.baseUrl)) {
+    return unmanaged("Local inference only is on.");
+  }
   if (!config.enabled) {
     return { managed: false, reason: `Inference server ${name} is disabled.` } as const;
   }

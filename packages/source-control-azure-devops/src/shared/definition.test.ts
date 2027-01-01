@@ -144,7 +144,7 @@ describe("Azure DevOps repository keys", () => {
       "https://F4Tools@dev.azure.com/F4Tools/Platform/_git/F4Code",
     ]) {
       expect(registry.repositoryKeyFromRemote(remote), remote).toBe(
-        "dev.azure.com/f4code/platform/_git/f4code",
+        "dev.azure.com/f4tools/platform/_git/f4code",
       );
     }
   });
@@ -214,7 +214,7 @@ describe("Azure DevOps repository keys", () => {
       "https://F4Tools.visualstudio.com/Platform/_git/F4Code",
     ]) {
       expect(registry.repositoryKeyFromRemote(remote), remote).toBe(
-        "f4code.visualstudio.com/platform/_git/f4code",
+        "f4tools.visualstudio.com/platform/_git/f4code",
       );
     }
   });

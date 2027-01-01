@@ -3,6 +3,7 @@ import type { OrchestrationV2ThreadProjection } from "@f4code/contracts";
 
 import {
   canForkProjectedAssistantItem,
+  latestForkTarget,
   deriveThreadQueueWorkflowState,
   getUserQueuedThreadRuns,
   resolveLatestMergeBackRun,
@@ -398,6 +399,33 @@ describe("thread workflows", () => {
       expect(state.canPromoteToSteer).toBe(status !== "waiting");
     },
   );
+
+  it("forks the last completed reply using its source thread and respects provider limits", () => {
+    const reply = {
+      sourceThreadId: "original",
+      item: { type: "assistant_message", runId: "run", status: "completed", providerThreadId: "p" },
+    };
+    const projection = {
+      visibleTurnItems: [
+        { ...reply, sourceThreadId: "older" },
+        reply,
+        { ...reply, item: { ...reply.item, runId: "busy", status: "running" } },
+      ],
+      providerThreads: [{ id: "p", providerSessionId: "session" }],
+      providerSessions: [],
+    };
+    expect(latestForkTarget(projection as never)).toEqual({
+      sourceThreadId: "original",
+      runId: "run",
+    });
+    expect(latestForkTarget({ ...projection, visibleTurnItems: [] } as never)).toBeNull();
+    expect(
+      latestForkTarget({
+        ...projection,
+        providerSessions: [{ id: "session", capabilities: capabilities() }],
+      } as never),
+    ).toBeNull();
+  });
 
   it("allows native, portable, and capability-unknown exact-run forks", () => {
     const projectedItem = {

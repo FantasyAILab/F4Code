@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button, InlineButton } from "../ui/button";
-import { useF4ConnectAccountPage } from "./F4ConnectAccountPages";
+import { getF4ConnectAccountPage } from "./F4ConnectAccountPages";
 
 export function RemoveF4ConnectEnvironmentDialog({
   environmentLabel,
@@ -27,7 +27,7 @@ export function RemoveF4ConnectEnvironmentDialog({
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
 }) {
-  const accountPage = useF4ConnectAccountPage();
+  const accountPage = getF4ConnectAccountPage();
   const gt = useGT();
   const discovery = useRelayEnvironmentDiscovery();
   const registration = environmentId

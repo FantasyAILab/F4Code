@@ -1,7 +1,6 @@
 import {
   type ChatAttachment,
   isCompactionCommandMessage,
-  type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderCapabilities,
 } from "@f4code/contracts";
 import { copySorted } from "@f4code/shared/Array";
@@ -223,7 +222,7 @@ export function deriveThreadQueueWorkflowState(
 }
 
 export function canForkProjectedAssistantItem(input: {
-  readonly projectedItem: OrchestrationV2ProjectedTurnItem;
+  readonly projectedItem: Projection["visibleTurnItems"][number];
   readonly capabilities?: OrchestrationV2ProviderCapabilities | undefined;
 }): boolean {
   const item = input.projectedItem.item;
@@ -242,6 +241,23 @@ export function canForkProjectedAssistantItem(input: {
     capabilities.threads.canForkFromTurn &&
     capabilities.identity.nativeThreadIds === "strong";
   return canForkNatively || capabilities.context.supportsFullThreadHandoff;
+}
+
+export function latestForkTarget(projection: Projection | null) {
+  const reply = projection?.visibleTurnItems.findLast(
+    ({ item }) =>
+      item.type === "assistant_message" && item.status === "completed" && item.runId !== null,
+  );
+  if (!projection || !reply || reply.item.runId === null) return null;
+  const sessionId = projection.providerThreads.find(
+    (thread) => thread.id === reply.item.providerThreadId,
+  )?.providerSessionId;
+  const capabilities = sessionId
+    ? projection.providerSessions.find((session) => session.id === sessionId)?.capabilities
+    : undefined;
+  return canForkProjectedAssistantItem({ projectedItem: reply, capabilities })
+    ? { sourceThreadId: reply.sourceThreadId, runId: reply.item.runId }
+    : null;
 }
 
 export function canDetachThreadProviderSession(projection: Projection): boolean {

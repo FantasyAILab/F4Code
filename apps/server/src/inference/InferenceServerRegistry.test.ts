@@ -222,6 +222,31 @@ describe("InferenceServerRegistry probes", () => {
         [`${HOST}/metrics`]: "tensorfold:requests_running 0\ntensorfold:requests_waiting 0\n",
       });
       expect(unknown?.promptCache).toBeUndefined();
+      expect(unknown?.gpuMemory).toBeUndefined();
+    }),
+  );
+
+  it.effect("reads DCGM VRAM only from complete gauge pairs, preferring byte counters", () =>
+    Effect.gen(function* () {
+      const read = (metrics: string) =>
+        probe({
+          [`${HOST}/v1/models`]: tensorFoldModels,
+          [`${HOST}/metrics`]: metrics,
+        }).pipe(Effect.map((snapshot) => snapshot?.gpuMemory));
+      const mib = 'DCGM_FI_DEV_FB_USED{gpu="0"} 1024\nDCGM_FI_DEV_FB_FREE{gpu="0"} 4096';
+      expect(yield* read(mib)).toEqual({ usedBytes: 1024 ** 3, freeBytes: 4 * 1024 ** 3 });
+      expect(yield* read(`${mib}\n${mib.replaceAll('gpu="0"', 'gpu="1"')}`)).toEqual({
+        usedBytes: 2 * 1024 ** 3,
+        freeBytes: 8 * 1024 ** 3,
+      });
+      expect(yield* read(mib.replace('gpu="0"', 'gpu="1"'))).toBeUndefined();
+      expect(
+        yield* read(`${mib}\nDCGM_FI_DEV_FB_USED_BYTES 8192\nDCGM_FI_DEV_FB_FREE_BYTES 0`),
+      ).toEqual({ usedBytes: 8192, freeBytes: 0 });
+      expect(yield* read("DCGM_FI_DEV_FB_USED_BYTES 1024\nDCGM_FI_DEV_FB_FREE 2")).toBeUndefined();
+      expect(
+        yield* read("DCGM_FI_DEV_FB_USED 9223372036854775794\nDCGM_FI_DEV_FB_FREE 5"),
+      ).toBeUndefined();
     }),
   );
 
@@ -305,7 +330,11 @@ describe("InferenceServerRegistry probes", () => {
     [
       "LM Studio",
       { id: "qwen/qwen3-8b", object: "model", owned_by: "organization_owner" },
-      { [`${HOST}/api/v0/models`]: { data: [{ id: "qwen/qwen3-8b", type: "llm" }] } },
+      {
+        [`${HOST}/api/v0/models`]: {
+          data: [{ id: "qwen/qwen3-8b", type: "llm", capabilities: ["tool_use"] }],
+        },
+      },
     ],
   ] as const)(
     "lists %s models and whether they read images, without load",
@@ -319,12 +348,58 @@ describe("InferenceServerRegistry probes", () => {
           status: "ready",
           engine,
           models: [
-            { id: model.id, capabilities: { image: { supported: false, source: "reported" } } },
+            {
+              id: model.id,
+              capabilities: { image: { supported: false, source: "reported" }, tools: true },
+            },
           ],
         });
         expect(snapshot?.load).toBeUndefined();
         expect(snapshot?.maxConcurrentRequests).toBeUndefined();
       }),
+  );
+
+  it.effect("reads explicit tool support from model metadata without guessing from the name", () =>
+    Effect.gen(function* () {
+      const snapshot = yield* probe({
+        [`${HOST}/v1/models`]: {
+          data: [
+            { id: "model-a", capabilities: { tools: false }, supported_parameters: ["tools"] },
+            { id: "model-b", supported_parameters: ["temperature", "tools"] },
+            { id: "tool-calling", capabilities: { tools: "true" } },
+            { id: "model-c", capabilities: { tool_calling: true } },
+            { id: "model-d", supported_parameters: ["temperature"] },
+          ],
+        },
+      });
+      expect(snapshot?.models.map((model) => model.capabilities?.tools)).toEqual([
+        false,
+        true,
+        undefined,
+        true,
+        undefined,
+      ]);
+    }),
+  );
+
+  it.effect("uses one cached Ollama metadata request for vision and tool support", () =>
+    Effect.gen(function* () {
+      const seen: Array<{ url: string; auth: string | undefined }> = [];
+      const snapshot = yield* probe(
+        {
+          [`${HOST}/v1/models`]: { data: [{ id: "model", owned_by: "library" }] },
+          [`${HOST}/api/show`]: { capabilities: ["completion", "vision"] },
+        },
+        {},
+        seen,
+        [{}],
+      );
+      expect(snapshot?.models[0]?.capabilities).toEqual({
+        image: { supported: true, source: "reported" },
+        tools: false,
+      });
+      expect(seen.filter((request) => request.url.endsWith("/api/show"))).toHaveLength(1);
+    }),
   );
 
   it.effect("skips entries without an id and ignores metadata of the wrong type", () =>

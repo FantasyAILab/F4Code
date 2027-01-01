@@ -1,16 +1,12 @@
+<h1 align="center">
+  <a href="./docs/user/install.md">
+    <img src="./pics/features/f4code.webp" width="100%" alt="F4Code — Freedom 4 Code" />
+  </a>
+</h1>
+
 <p align="center">
   <a href="./README.md">English</a> · <a href="./README.zh-CN.md">简体中文</a>
 </p>
-
-<p align="center">
-  <a href="./docs/user/install.md">
-    <img src="./assets/prod/f4-black-web-icon-192x192.png" width="80" height="80" alt="F4Code" />
-  </a>
-</p>
-
-<h1 align="center">F4Code</h1>
-
-<p align="center">一个认真对待本地模型的 coding agent 图形界面。</p>
 
 <p align="center">
   <a href="./docs/user/install.md"><strong>安装</strong></a> ·
@@ -19,23 +15,14 @@
   <a href="./docs/user/faq.md">常见问题</a>
 </p>
 
-F4Code 的含义是 “Freedom 4 (for) Code”，代表为代码而生的自由，也代表你可以自由选择工具、模型
-以及代码运行的位置。
+**F4Code** 让你自由选择编程助手、模型和运行代码的机器。你可以沿用已有的订阅，也可以直接用自己电脑上的模型。
 
-<p align="center">
-  <img src="f4code.png" width="100%" alt="深色背景上的 F4Code 字标" />
-</p>
-
-F4Code 把 coding agent 放在一个足够快的界面后面。一个 Node WebSocket 服务器封装你已经装好的
-agent —— Codex、Claude Code、Cursor、Grok、OpenCode、Antigravity、Kiro、Pi、Muse Code、fx —— 并
-让 web、桌面和移动端从同一批 thread 出发工作。
-
-你可以把它理解成 Claude Desktop、Codex App、Cursor Glass、Conductor 这类应用的「自带订阅」替代
-品，只是有一个差别影响了产品的其余部分：你指向的模型，可以是跑在你自己笔记本上的那个。
+F4Code 的 Node.js 服务通过 WebSocket 把桌面、网页和手机连接到同一组会话。它能调用你安装的
+Codex、Claude Code、Cursor、Grok、OpenCode、Antigravity、Kiro、Pi、Muse Code 和 fx。
 
 ## 切换编程助手，选择常用 IDE
 
-![在 Cursor Agent、Codex 和 Claude Code 之间切换，用 Cursor、VS Code 或 Zed 打开项目。](./pics/features/agents-and-editors-zh.webp)
+![纸飞机从叠放的编辑器窗口飞向港湾。](./pics/features/agents-and-editors.webp)
 
 在「设置 → 智能体提供方」中为项目启用需要的编程助手，再从输入框的模型选择器切换。
 在网页或桌面端打开选择器后，按 **⌘/Ctrl + Shift + ↑/↓** 就能切到另一个助手。
@@ -74,7 +61,7 @@ agent —— Codex、Claude Code、Cursor、Grok、OpenCode、Antigravity、Kiro
 
 ## 本地模型优先
 
-![让编程助手用上本地模型，连接这台机器上的 Ollama 或 LM Studio 等服务。](./pics/features/local-models-zh.webp)
+![海边小屋里，笔记本电脑直连本地模型服务器。](./pics/features/local-models.webp)
 
 - **一步接入本地模型。** 从首次运行、设置、模型选择器或命令面板开始，F4Code 会找到你机器上的服务
   端（Ollama、LM Studio、llama.cpp、vLLM、SGLang、TensorFold），把 agent 链到你选的那个，并把它的
@@ -97,7 +84,7 @@ agent —— Codex、Claude Code、Cursor、Grok、OpenCode、Antigravity、Kiro
 
 ## 三个界面，一个服务器
 
-![桌面、网页和手机连接同一台 F4Code 服务器，即可继续同一场对话。](./pics/features/cross-device-zh.webp)
+![纸飞机掠过灯塔，把笔记本上的对话带到手机。](./pics/features/cross-device.webp)
 
 - **网页** —— 由 `f4` 命令在本地提供，或指向你自己运行的任意环境。
 - **桌面** —— Electron 应用，打包了 server runner，可以充当远程连接的宿主。
@@ -105,7 +92,7 @@ agent —— Codex、Claude Code、Cursor、Grok、OpenCode、Antigravity、Kiro
 
 ## 从审阅改动到发起 PR
 
-![在独立的 Git 工作树里审阅改动、提交代码、推送分支并发起 PR。](./pics/features/git-workflow-zh.webp)
+![飞行员熊猫沿海面上的 Git 分支飞行，航迹分开后重新合并。](./pics/features/git-workflow.webp)
 
 打开差异面板，就能看到助手在这一轮改了哪些文件。要提交、推送或发起 PR，在会话详情中展开对应的仓库即可。[了解源代码管理](./docs/user/source-control.md)
 
@@ -198,3 +185,7 @@ F4Code 是 [T3 Code](https://github.com/pingdotgg/t3code) 的非官方 fork，�
 
 以 [MIT 许可](./LICENSE) 发布，与上游一致。该许可只覆盖源代码，不覆盖任一项目的商标或品牌。第三方声明
 在 [third-party-licenses](./third-party-licenses)。
+
+<p align="center">
+  <img src="./assets/prod/logo.svg" width="112" alt="F4Code 熊猫飞行员" />
+</p>

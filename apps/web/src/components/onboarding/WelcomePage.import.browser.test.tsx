@@ -70,15 +70,15 @@ vi.mock(import("../../cloud/publicConfig"), async (original) => ({
 }));
 vi.mock(import("../../cloud/managedAuth"), async (original) => ({
   ...(await original()),
-  useCloudAuth: (() => state.auth) as never,
+  getCloudAuth: (() => state.auth) as never,
 }));
 vi.mock(import("../clerk/clerkLoadFailure"), async (original) => ({
   ...(await original()),
-  useClerkLoadFailed: () => false,
+  isClerkLoadFailed: () => false,
 }));
 vi.mock(import("../clerk/useF4ConnectAuthPrompt"), async (original) => ({
   ...(await original()),
-  useF4ConnectAuthPrompt: (() => ({ openAuthPrompt: () => {} })) as never,
+  getF4ConnectAuthPrompt: (() => ({ openAuthPrompt: () => {} })) as never,
 }));
 vi.mock(import("../../cloud/cloudLinkState"), async (original) => {
   const { useAtomValue } = await import("@effect/atom-react");

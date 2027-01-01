@@ -47,7 +47,7 @@ Use one of these per machine:
 
 | OS      | Native policy                                                                                        | Policy file                                       |
 | ------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| macOS   | Configuration profile for `com.f4code.f4code`                                                       | `/Library/Application Support/F4Code/policy.json` |
+| macOS   | Configuration profile for `com.f4code.f4code`                                                        | `/Library/Application Support/F4Code/policy.json` |
 | Windows | Group Policy template, or a `Policy` JSON value (both under `HKLM\SOFTWARE\Policies\F4Tools\F4Code`) | `C:\Program Files\F4Code\policy.json`             |
 | Linux   |                                                                                                      | `/etc/f4code/policy.json`                         |
 

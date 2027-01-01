@@ -134,6 +134,7 @@ export const SETTINGS_NAV_LABELS: Readonly<Record<SettingsPath, string>> = {
 type SettingsNavGroup = {
   readonly heading: string;
   readonly headingHidden?: true;
+  readonly advanced?: true;
   readonly paths: ReadonlyArray<SettingsPath>;
 };
 
@@ -142,39 +143,37 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
     heading: msg("Preferences"),
     headingHidden: true,
-    paths: [
-      "/settings/general",
-      "/settings/appearance",
-      "/settings/chat",
-      "/settings/diffs",
-      "/settings/keybindings",
-      "/settings/voice",
-      "/settings/snap-shot",
-    ],
+    paths: ["/settings/general", "/settings/appearance", "/settings/chat", "/settings/keybindings"],
   },
   {
     heading: msg("Agents"),
-    paths: [
-      "/settings/providers",
-      "/settings/inference",
-      "/settings/threads",
-      "/settings/browser",
-      "/settings/devices",
-      "/settings/scheduled-tasks",
-    ],
+    paths: ["/settings/providers", "/settings/inference", "/settings/threads"],
   },
   {
     heading: msg("Code"),
-    paths: ["/settings/projects", "/settings/source-control", "/settings/worktrees"],
+    paths: ["/settings/projects", "/settings/worktrees", "/settings/diffs"],
   },
   {
     heading: msg("Connections"),
-    paths: ["/settings/connections", "/settings/access", "/settings/secrets"],
+    paths: ["/settings/connections", "/settings/access"],
   },
   {
-    heading: msg("More"),
+    heading: msg("Advanced"),
     headingHidden: true,
-    paths: ["/settings/maintenance", "/settings/labs", "/settings/about", "/settings/archived"],
+    advanced: true,
+    paths: [
+      "/settings/source-control",
+      "/settings/secrets",
+      "/settings/browser",
+      "/settings/devices",
+      "/settings/voice",
+      "/settings/snap-shot",
+      "/settings/scheduled-tasks",
+      "/settings/maintenance",
+      "/settings/labs",
+      "/settings/archived",
+      "/settings/about",
+    ],
   },
 ];
 
@@ -978,7 +977,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "text-generation-fallback",
-    title: "Text generation fallback",
+    title: msg("Text generation fallback"),
     to: "/settings/threads",
     scope: "environment",
     searchTerms: ["local models only cloud privacy background writing titles commit messages"],
@@ -1098,10 +1097,11 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "inference-servers",
-    title: "Inference servers",
+    title: msg("Inference servers"),
     to: "/settings/inference",
     searchTerms: [
-      "local models self-hosted model server gpu ollama lm studio llama.cpp vllm sglang openai compatible base url api key context window concurrency load queue",
+      msg("Local inference only"),
+      "local inference only privacy local models self-hosted model server gpu ollama lm studio llama.cpp vllm sglang openai compatible base url api key context window concurrency load queue",
     ],
     providerSettingsOnly: true,
   },

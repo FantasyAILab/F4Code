@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import packageJson from "../package.json" with { type: "json" };
 
 it.live("loads the CLI with its cache settings only when the command needs it", () =>
   Effect.gen(function* () {
@@ -55,6 +56,12 @@ it.live("loads the CLI with its cache settings only when the command needs it", 
         { concurrency: "unbounded" },
       );
     }, Effect.scoped);
+    for (const flag of ["--version", "-v"]) {
+      const version = yield* run({}, [flag]);
+      expect(version.exitCode).toBe(0);
+      expect(version.stdout.trim()).toBe(`f4 v${packageJson.version}`);
+      expect(version.stderr).not.toContain("CACHE=");
+    }
     const normal = yield* run({});
     expect(normal.exitCode).toBe(0);
     expect(normal.stderr).toContain("LOADED_CLI_MAIN");

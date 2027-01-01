@@ -70,11 +70,11 @@ function makeProject(
     locator: {
       source: "git-remote",
       remoteName: "origin",
-      remoteUrl: "git@github.com:F4Tools/F4Code.git",
+      remoteUrl: "git@github.com:F4Code/F4Code.git",
     },
     provider: SourceControlProviderKind.make("github"),
-    displayName: "F4Tools/F4Code",
-    owner: "F4Tools",
+    displayName: "F4Code/F4Code",
+    owner: "F4Code",
     name: "F4Code",
   },
 ): OrchestrationProjectShell {
@@ -276,13 +276,13 @@ describe("pull request toolkit handlers", () => {
     Effect.gen(function* () {
       const harness = yield* makeHarness();
       const result = yield* harness.call("link_pull_request", {
-        url: "https://github.com/F4Tools/F4Code/pull/123/files",
+        url: "https://github.com/F4Code/F4Code/pull/123/files",
       });
       expect(result).toEqual({
         host: "github.com",
         repository: "f4code/f4code",
         number: 123,
-        url: "https://github.com/F4Tools/F4Code/pull/123/files",
+        url: "https://github.com/F4Code/F4Code/pull/123/files",
         alreadyLinked: false,
       });
       expect(yield* Ref.get(harness.commands)).toMatchObject([
@@ -322,9 +322,9 @@ describe("pull request toolkit handlers", () => {
       for (const host of ["git.cafe", "staging.git.cafe"]) {
         for (const project of [makeProject(), makeProject(null)]) {
           for (const target of [
-            { host, repository: "PingDotGG/F4Code", number: 21353 },
-            { url: `https://${host}/PingDotGG/F4Code/pull/21353` },
-            { url: `https://${host}/PingDotGG/F4Code/pulls/21353` },
+            { host, repository: "PingDotGG/T3Code", number: 21353 },
+            { url: `https://${host}/PingDotGG/T3Code/pull/21353` },
+            { url: `https://${host}/PingDotGG/T3Code/pulls/21353` },
           ]) {
             const harness = yield* makeHarness({ project });
             const result = yield* harness.call("link_pull_request", target);

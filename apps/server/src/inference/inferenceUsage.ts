@@ -12,6 +12,7 @@ export interface InferenceUsage {
 export interface UsageMeter {
   /** Returns true when this chunk carried the response's first generated content. */
   readonly push: (chunk: Uint8Array) => boolean;
+  readonly completionTokens: () => number | undefined;
   /** Whether a stream reached its protocol's terminal event; clients may disconnect right after it. */
   readonly finished: () => boolean;
   readonly finish: () => InferenceUsage;
@@ -224,11 +225,7 @@ function readBody(api: InferenceApi, body: unknown, tally: Tally): boolean {
   if (api === "responses") {
     readResponsesUsage(usage, tally);
     readResponseId(body, tally);
-    if (
-      body.status === "completed" ||
-      body.status === "incomplete" ||
-      body.status === "failed"
-    ) {
+    if (body.status === "completed" || body.status === "incomplete" || body.status === "failed") {
       tally.terminal = true;
     }
     if (nonEmpty(body.output_text)) return true;
@@ -363,6 +360,7 @@ export function makeUsageMeter(
 
   return {
     push,
+    completionTokens: () => tally.completion,
     finished: () => tally.terminal === true,
     empty: () => tally.terminal === true && !sawContent,
     errorBody: () => errorBody,

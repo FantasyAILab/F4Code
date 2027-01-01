@@ -36,7 +36,15 @@ export interface AdmissionTicket {
   readonly serverId: InferenceServerId;
   readonly purpose: InferenceRequestPurpose;
   readonly threadId?: ThreadId | undefined;
+  readonly fallbackFrom?: InferenceServerId | null;
 }
+
+interface Progress {
+  readonly ttftMs: number;
+  readonly decodeTokensPerSecond?: number;
+}
+
+export type ReportProgress = (progress: Progress) => Effect.Effect<void>;
 
 export class InferenceAdmission extends Context.Service<
   InferenceAdmission,
@@ -44,7 +52,7 @@ export class InferenceAdmission extends Context.Service<
     /** Waits for a generation slot on the ticket's server; the slot is held until the scope closes. */
     readonly admit: (
       ticket: AdmissionTicket,
-    ) => Effect.Effect<void, InferenceAdmissionError, Scope.Scope>;
+    ) => Effect.Effect<ReportProgress, InferenceAdmissionError, Scope.Scope>;
   }
 >()("f4/inference/InferenceAdmission") {}
 
@@ -53,9 +61,11 @@ interface Entry {
   readonly ticket: AdmissionTicket;
   readonly enqueuedAt: number;
   readonly granted: Deferred.Deferred<void>;
+  readonly progress?: Progress;
 }
 
 interface ServerQueue {
+  readonly capacity: number;
   readonly active: ReadonlyArray<Entry>;
   readonly waiting: ReadonlyArray<Entry>;
 }
@@ -78,16 +88,18 @@ const dispatch = (queue: ServerQueue, capacity: number, now: number) => {
   const free = Math.max(0, capacity - queue.active.length);
   const granted = ordered.slice(0, free);
   return {
-    queue: { active: [...queue.active, ...granted], waiting: ordered.slice(free) },
+    queue: { capacity, active: [...queue.active, ...granted], waiting: ordered.slice(free) },
     granted,
   };
 };
 
-const toSnapshot = (capacity: number, queue: ServerQueue, now: number): InferenceGatewayQueue => ({
-  capacity,
-  active: queue.active.map(({ ticket }) => ({
+const toSnapshot = (queue: ServerQueue, now: number): InferenceGatewayQueue => ({
+  capacity: queue.capacity,
+  active: queue.active.map(({ ticket, progress }) => ({
     ...(ticket.threadId === undefined ? {} : { threadId: ticket.threadId }),
     purpose: ticket.purpose,
+    ...(ticket.fallbackFrom == null ? {} : { fallbackFrom: ticket.fallbackFrom }),
+    ...progress,
   })),
   waiting: orderWaiting(queue.waiting, now).map(({ ticket }, index) => ({
     ...(ticket.threadId === undefined ? {} : { threadId: ticket.threadId }),
@@ -119,7 +131,7 @@ const makeWithOptions = Effect.fn("InferenceAdmission.make")(function* (
     const now = yield* Clock.currentTimeMillis;
     const { granted, queue } = yield* Ref.modify(queues, (all) => {
       const result = dispatch(
-        change(all.get(serverId) ?? { active: [], waiting: [] }),
+        change(all.get(serverId) ?? { capacity, active: [], waiting: [] }),
         capacity,
         now,
       );
@@ -128,12 +140,13 @@ const makeWithOptions = Effect.fn("InferenceAdmission.make")(function* (
     yield* Effect.forEach(granted, (entry) => Deferred.succeed(entry.granted, undefined), {
       discard: true,
     });
-    yield* options.publish(serverId, toSnapshot(capacity, queue, now));
+    yield* options.publish(serverId, toSnapshot(queue, now));
   });
 
   const remove = (entry: Entry) =>
     update(entry.ticket.serverId, (queue) => ({
-      active: queue.active.filter((candidate) => candidate !== entry),
+      capacity: queue.capacity,
+      active: queue.active.filter((candidate) => candidate.seq !== entry.seq),
       waiting: queue.waiting.filter((candidate) => candidate !== entry),
     }));
 
@@ -181,6 +194,18 @@ const makeWithOptions = Effect.fn("InferenceAdmission.make")(function* (
           ),
       }),
     );
+    // A late chunk must never update a replacement request, even in the same thread.
+    return Effect.fnUntraced(function* (progress: Progress) {
+      const now = yield* Clock.currentTimeMillis;
+      const queue = yield* Ref.modify(queues, (all) => {
+        const current = all.get(ticket.serverId);
+        const index = current?.active.findIndex((candidate) => candidate.seq === entry.seq) ?? -1;
+        if (!current || index < 0) return [undefined, all] as const;
+        const next = { ...current, active: current.active.with(index, { ...entry, progress }) };
+        return [next, new Map(all).set(ticket.serverId, next)] as const;
+      });
+      if (queue) yield* options.publish(ticket.serverId, toSnapshot(queue, now));
+    });
   });
 
   return InferenceAdmission.of({ admit });

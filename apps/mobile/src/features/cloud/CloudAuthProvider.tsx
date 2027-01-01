@@ -5,7 +5,7 @@ import { deactivateCloudRelayAccount } from "./cloudAccountService";
 // Clerk has been removed from this fork; drop any persisted cloud registration.
 deactivateCloudRelayAccount();
 
-export function useCloudAuth(_options?: { readonly treatPendingAsSignedOut?: boolean }) {
+export function getCloudAuth(_options?: { readonly treatPendingAsSignedOut?: boolean }) {
   return {
     isLoaded: true as const,
     isSignedIn: false as const,
@@ -14,7 +14,7 @@ export function useCloudAuth(_options?: { readonly treatPendingAsSignedOut?: boo
   };
 }
 
-export function useCloudUser() {
+export function getCloudUser() {
   return {
     isLoaded: true as const,
     isSignedIn: false as const,

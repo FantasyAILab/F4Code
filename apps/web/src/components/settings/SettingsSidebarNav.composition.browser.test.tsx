@@ -109,14 +109,14 @@ it("opens search from the physical Slash and F keys on non-US layouts", async ()
   }
 });
 
-it("moves Tab through every settings section", async () => {
+it("moves Tab through the visible settings sections", async () => {
   await page.viewport(1280, 800);
   await using _screen = await renderNav();
   await userEvent.click(page.getByRole("combobox", { name: "Search settings" }));
 
-  const sections = settingsNavGroups(false)
-    .flatMap((group) => group.paths)
-    .map((to) => SETTINGS_SECTION_LABELS[to]);
+  const sections = settingsNavGroups(false).flatMap((group) =>
+    group.advanced ? [group.heading] : group.paths.map((to) => SETTINGS_SECTION_LABELS[to]),
+  );
   const tabbed: string[] = [];
   for (let step = 0; step < sections.length; step += 1) {
     await userEvent.tab();
@@ -125,6 +125,18 @@ it("moves Tab through every settings section", async () => {
     tabbed.push(section.textContent ?? "");
   }
   expect(tabbed).toEqual(sections);
+});
+
+it("opens advanced settings and returns to the compact list", async () => {
+  await page.viewport(1280, 800);
+  await using screen = await renderNav();
+  const toggle = screen.getByRole("button", { name: "Advanced" });
+  const tasks = screen.getByRole("button", { name: "Scheduled tasks" });
+  await expect.element(tasks).not.toBeInTheDocument();
+  await toggle.click();
+  await expect.element(tasks).toBeInTheDocument();
+  await toggle.click();
+  await expect.element(tasks).not.toBeInTheDocument();
 });
 
 it.each([1280, 390])("names each group by a heading outside it at %ipx wide", async (width) => {

@@ -28,6 +28,7 @@ function readStat(pid: number): { state: string; parent: number; startTime: bigi
 
 /** A PID with its start time; the recovery record's boot id makes the pair unique. */
 export const linuxProcessIdentity: MacProcessAuditToken = {
+  supportsSignals: true,
   read(pid) {
     const stat = readStat(pid);
     // A zombie holds no lock and cannot be signalled into exiting.

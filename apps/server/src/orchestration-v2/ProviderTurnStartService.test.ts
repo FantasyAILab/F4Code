@@ -100,11 +100,11 @@ const normalize = (target: string) => {
   }
   return `/${parts.join("/")}`;
 };
-const layerWorktreeLocation = (worktreesDir = managedWorktreesDir) =>
+const layerWorktreeLocation = (worktreesDir = managedWorktreesDir, localInferenceOnly = false) =>
   Layer.mergeAll(
     Path.layer,
     Layer.mock(ServerConfig.ServerConfig)({ worktreesDir } as ServerConfig.ServerConfig["Service"]),
-    ServerSettings.layerTest(),
+    ServerSettings.layerTest({ localInferenceOnly }),
   );
 
 function startWithMissingWorktree(
@@ -113,6 +113,7 @@ function startWithMissingWorktree(
     [managedWorktreesDir]: managedWorktreesDir,
     [`${managedWorktreesDir}/project`]: `${managedWorktreesDir}/project`,
   },
+  localInferenceOnly = false,
 ) {
   const threadId = ThreadId.make("thread_provider_turn_start_projection_failure");
   const runId = RunId.make("run_provider_turn_start_projection_failure");
@@ -140,6 +141,8 @@ function startWithMissingWorktree(
       {
         id: runId,
         status: "starting",
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "cloud" },
         rootNodeId,
         activeAttemptId: attemptId,
         providerThreadId,
@@ -195,7 +198,7 @@ function startWithMissingWorktree(
                   }),
                 ),
         } as never),
-        layerWorktreeLocation(),
+        layerWorktreeLocation(undefined, localInferenceOnly),
         layerNoTaskFolders,
         Layer.mock(GitWorkflow.GitWorkflowService)({
           pruneWorktrees,
@@ -256,6 +259,18 @@ function startWithMissingWorktree(
     projectionReads: () => projectionReadCount,
   };
 }
+
+it("refuses cloud turns before preparing the checkout when local inference is required", async () => {
+  const harness = startWithMissingWorktree(
+    `${managedWorktreesDir}/project/feature`,
+    undefined,
+    true,
+  );
+  const failure = await harness.start;
+  expect(failure.cause).toMatchObject({ cause: expect.stringContaining("Local inference only") });
+  expect(harness.createWorktree).not.toHaveBeenCalled();
+  expect(harness.startRootRun).not.toHaveBeenCalled();
+});
 
 it.each([
   {

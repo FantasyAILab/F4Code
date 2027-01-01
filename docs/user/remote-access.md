@@ -134,6 +134,28 @@ created in Settings can only be copied from the client that created them while
 its Sharing & access page stays open. If you leave or reload that page, create
 another link to share.
 
+### Pair through your own reverse proxy
+
+If you already serve F4code at a trusted HTTPS address, run this on the host
+or in an SSH session there. Replace the example with your own address.
+
+```sh
+f4 pair --url https://code.example.com
+```
+
+The host checks that the address answers as the running environment before
+it prints a one-time link and QR code. Check the address on the device before
+accepting. The usual `--scope` and `--ttl` options apply. The command leaves
+your network configuration alone. Your proxy must serve the environment at
+the root, including `/.well-known/f4/environment` without a redirect, and
+support WebSocket upgrades. For a trusted private network, you can also use
+the HTTP address of an HTTP server.
+
+If you use the optional [self-hosted directory](../../apps/f4-server/README.md),
+its discovery code only looks up candidate addresses. Verify one against
+your own network configuration and then run `f4 pair --url` on the host.
+Only the resulting F4code pairing link or token authorizes a device.
+
 ### Reach one machine several ways
 
 A machine can have more than one route: LAN, Tailscale, another VPN, a public

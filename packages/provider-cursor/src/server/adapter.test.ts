@@ -3190,7 +3190,7 @@ describe("CursorAdapterV2", () => {
     };
 
     assert.deepEqual(cursorMcpServers(mcpSession), {
-      "f4code": {
+      f4code: {
         type: "http",
         url: "http://127.0.0.1:43123/mcp",
         headers: {

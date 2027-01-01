@@ -2866,7 +2866,7 @@ export function claudeMcpQueryOverrides(input: {
   return {
     allowedTools: Array.from(new Set([...(input.allowedTools ?? []), ...mcpAllowedTools])),
     mcpServers: {
-      "f4code": {
+      f4code: {
         type: "http",
         url: session.endpoint,
         headers: {

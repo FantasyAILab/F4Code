@@ -1,10 +1,12 @@
 import JSZip from "jszip";
+import { TextDocument } from "@pierre/diffs/edit";
 import { openRtf, openNotebook, openDocument, openEpub } from "./extendedDocumentPreview";
 import type { ScopedThreadRef } from "@f4code/contracts";
 import { ProjectReadFileError } from "@f4code/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { editorQuote } from "./sourceSelection";
 import { promptFileCommentEntries, remapFileCommentAnnotations } from "./fileCommentAnnotations";
 import {
   filePreviewReadErrorMessage,
@@ -24,6 +26,31 @@ describe("file preview read errors", () => {
       message: "Legacy file read failure.",
     });
     expect(filePreviewReadErrorMessage(error)).toBe("Legacy file read failure.");
+  });
+});
+
+describe("file selection quotes", () => {
+  it("preserves only selected characters and excludes an end at the start of the next line", () => {
+    const file = new TextDocument("notes.txt", "hidden: 123\r\n你好 world\r\nprivate");
+    const start = { line: 0, character: 8 };
+    const end = { line: 2, character: 0 };
+    for (const range of [
+      { start, end },
+      { start: end, end: start },
+    ]) {
+      expect(editorQuote(file, [range])).toEqual({
+        startLine: 1,
+        endLine: 2,
+        selectedText: "123\r\n你好 world\r\n",
+      });
+    }
+    expect(editorQuote(file, [{ start, end: start }])).toBeNull();
+    expect(
+      editorQuote(file, [
+        { start, end },
+        { start, end },
+      ]),
+    ).toBeNull();
   });
 });
 

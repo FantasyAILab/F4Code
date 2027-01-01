@@ -128,6 +128,28 @@ in the thread on web, desktop, or mobile. Some tools offer access for one reques
 the current session, or permanently. See [Permission modes](./permission-modes.md)
 for command and file approvals.
 
+## Start a command MCP server on demand
+
+If you have the `f4` CLI on the environment's machine, you can defer a trusted
+stdio server that only supplies tools. In your Codex `config.toml`, set the
+command to `f4` and put the original executable and arguments after `--`.
+Keep credentials in the server's environment.
+
+```toml
+[mcp_servers.local_tools]
+command = "f4"
+args = ["mcp-lazy", "--", "node", "/absolute/path/to/tools.mjs"]
+```
+
+The first session starts the server and saves its tool list for up to 15 minutes
+in `~/.f4/cache/mcp`. Subsequent sessions with matching client settings, command,
+environment and working directory can list tools without starting the server.
+The first call starts a separate process and checks the list again. Restart
+the session if the list changed. Servers with paginated lists or additional
+capabilities start normally. To go back to immediate startup, restore your
+original command and arguments. Keep immediate startup for servers that watch
+files or need to run before a tool call.
+
 ## Sign in to an MCP server
 
 When an MCP server you added to Codex needs you to sign in, the thread shows a notice with

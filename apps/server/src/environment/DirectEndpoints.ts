@@ -17,11 +17,7 @@ import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 
 import * as HostProcess from "@f4code/shared/HostProcess";
-import {
-  formatHostForUrl,
-  isTailnetHost,
-  isWildcardHost,
-} from "@f4code/shared/hostClassification";
+import { formatHostForUrl, isTailnetHost, isWildcardHost } from "@f4code/shared/hostClassification";
 
 import { isMtlsEnabled } from "../auth/MtlsServer.ts";
 import * as ServerConfig from "../config.ts";

@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import type { EnvironmentId, InferenceStopReason, ThreadId } from "@f4code/contracts";
 import type { ThreadRunSummary } from "@f4code/client-runtime/state/models";
 import { useAtomValue } from "@effect/atom-react";
@@ -10,18 +11,6 @@ import { Button } from "../ui/button";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
 const NO_STOP = Atom.make(AsyncResult.initial<{ readonly stop: null }>());
-
-const TITLES: Record<InferenceStopReason, string> = {
-  loop: "Stopped a looping reply",
-  "reasoning-limit": "Stopped a reply that only reasoned",
-  idle: "Stopped a reply that went silent",
-};
-
-const WHY: Record<InferenceStopReason, string> = {
-  loop: "kept repeating the same text",
-  "reasoning-limit": "reasoned at length without answering",
-  idle: "stopped sending anything",
-};
 
 // A run that is still going may yet recover; the notice waits for it to end.
 const SETTLED_RUN: ReadonlySet<ThreadRunSummary["status"]> = new Set([
@@ -39,6 +28,7 @@ export function useInferenceStopBannerItem(
   onContinue: () => void,
   onChooseModel: () => void,
 ): ComposerBannerStackItem | null {
+  const gt = useGT();
   const runKey = latestRun ? `${latestRun.runId}:${latestRun.status}` : "none";
   const result = useAtomValue(
     threadId === undefined || latestRun == null
@@ -55,20 +45,43 @@ export function useInferenceStopBannerItem(
   ) {
     return null;
   }
+  const { model, serverId } = stop;
+  const info = {
+    loop: {
+      title: gt("Stopped a looping reply"),
+      description: gt(
+        "{model} on {serverId} kept repeating the same text, so F4code stopped it and freed the server.",
+        { model, serverId },
+      ),
+    },
+    "reasoning-limit": {
+      title: gt("Stopped a reply that only reasoned"),
+      description: gt(
+        "{model} on {serverId} reasoned at length without answering, so F4code stopped it and freed the server.",
+        { model, serverId },
+      ),
+    },
+    idle: {
+      title: gt("Stopped a reply that went silent"),
+      description: gt(
+        "{model} on {serverId} stopped sending anything, so F4code stopped it and freed the server.",
+        { model, serverId },
+      ),
+    },
+  } satisfies Record<InferenceStopReason, { title: string; description: string }>;
   return {
     id: `inference-stop:${latestRun.runId}`,
     group: "attention",
     variant: "warning",
     icon: <OctagonPauseIcon />,
-    title: TITLES[stop.reason],
-    description: `${stop.model} on ${stop.serverId} ${WHY[stop.reason]}, so F4code stopped it and freed the server.`,
+    ...info[stop.reason],
     actions: (
       <>
         <Button size="xs" variant="ghost" onClick={onContinue}>
-          Continue
+          {gt("Continue")}
         </Button>
         <Button size="xs" variant="ghost" onClick={onChooseModel}>
-          Choose model
+          {gt("Choose model")}
         </Button>
       </>
     ),

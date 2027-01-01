@@ -10,6 +10,7 @@ import {
   describeInferenceModelContext,
   describeInferencePromptCache,
   describeInferenceServerFallback,
+  describeInferenceServerLoad,
   describeInferenceServerProbeFreshness,
   formatLastInferenceRequest,
   formatLastRequestCached,
@@ -27,6 +28,37 @@ import {
   resolveInferenceServerLink,
   sumLocalCompute,
 } from "./inferencePresentation.ts";
+
+describe("describeInferenceServerLoad", () => {
+  it("separates live F4 slots from the engine's own queue and reported VRAM", () => {
+    expect(
+      describeInferenceServerLoad({
+        gatewayQueue: {
+          capacity: 1,
+          active: [{ purpose: "interactive", ttftMs: 500, decodeTokensPerSecond: 25 }],
+          waiting: [{ purpose: "scheduled", position: 0 }],
+        },
+        load: { running: 3, waiting: 2 },
+        gpuMemory: { usedBytes: 2 * 1024 ** 3, freeBytes: 0 },
+      }),
+    ).toBe(
+      "F4 · 1/1 active · 1 queued · TTFT 0.5 s · 25 tok/s · Engine · 3 running · 2 waiting · VRAM · 2.0 GiB used · 0.0 GiB free",
+    );
+  });
+
+  it("does not invent load for older servers or present one request's speed for a whole batch", () => {
+    expect(describeInferenceServerLoad({})).toBeNull();
+    expect(
+      describeInferenceServerLoad({
+        gatewayQueue: {
+          capacity: 4,
+          active: [{ purpose: "interactive", decodeTokensPerSecond: 25 }, { purpose: "scheduled" }],
+          waiting: [],
+        },
+      }),
+    ).toBe("F4 · 2/4 active · 0 queued");
+  });
+});
 
 describe("describeInferenceModelContext", () => {
   it("shows the served window and the trained one only when it differs", () => {

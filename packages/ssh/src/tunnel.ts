@@ -7,7 +7,7 @@ import type {
   DesktopSshEnvironmentTarget,
 } from "@f4code/contracts";
 import { waitForHttpReady as waitForHttpReadyShared } from "@f4code/shared/httpReadiness";
-import { cliReleaseDownloadBaseUrl } from "@f4code/shared/cliRelease";
+import { CLI_SOURCE_INSTALL_URL, cliReleaseDownloadBaseUrl } from "@f4code/shared/cliRelease";
 import * as KeyedLock from "@f4code/shared/KeyedLock";
 import * as NetService from "@f4code/shared/Net";
 import { extractJsonObject, fromLenientJson } from "@f4code/shared/schemaJson";
@@ -551,7 +551,7 @@ if ! f4_runtime_ready; then
     elif command -v wget >/dev/null 2>&1; then wget -q --timeout=30 --tries=1 "$1" -O "$2"
     else printf 'Remote host needs curl or wget to download %s.\\n' "$F4_ARCHIVE" >&2; exit 1
     fi || {
-      printf 'Could not download f4 %s from %s. If this host cannot reach it, install f4 %s on it with https://f4code.dev/install.sh (F4CODE_VERSION=%s; F4CODE_RELEASE_BASE_URL selects a mirror).\\n' "$F4_ARCHIVE_VERSION" "$1" "$F4_ARCHIVE_VERSION" "$F4_ARCHIVE_VERSION" >&2
+      printf 'Could not download f4 %s. Install this version on the remote PATH from ${CLI_SOURCE_INSTALL_URL} or set F4CODE_RELEASE_BASE_URL to a mirror.\\n' "$F4_ARCHIVE_VERSION" >&2
       exit 1
     }
   }
@@ -584,8 +584,11 @@ if ! f4_runtime_ready; then
   rm -f "$F4_STAGING/$F4_ARCHIVE" "$F4_STAGING/SHA256SUMS"
   # Prove the binary runs here (libc, arch) before marking it ready, or every
   # later launch would exec a broken install instead of retrying.
-  if ! "$F4_STAGING/f4" --version >/dev/null 2>&1; then
+  if ! F4_STAGED_VERSION="$("$F4_STAGING/f4" --version 2>/dev/null)"; then
     printf 'The f4 %s executable does not run on this host.\\n' "$F4_ARCHIVE_VERSION" >&2; exit 1
+  fi
+  if [ "$F4_STAGED_VERSION" != "f4 v$F4_ARCHIVE_VERSION" ]; then
+    printf 'Version mismatch for %s. Expected f4 v%s.\\n' "$F4_ARCHIVE" "$F4_ARCHIVE_VERSION" >&2; exit 1
   fi
   printf '%s\\n' "$F4_ARCHIVE_VERSION" > "$F4_STAGING/.install-complete"
   rm -rf "$F4_RUNTIME_DIR"

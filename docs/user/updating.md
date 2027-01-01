@@ -1,5 +1,10 @@
 # Updating F4code
 
+For the standalone Apple silicon DMG, download the new build from
+[F4Code releases](https://github.com/melonlee/f4code/releases). Automatic updates
+require a published update feed. A release with only a DMG cannot update a CLI
+server. For source builds, [rebuild from the desired tag](./install.md#build-from-source).
+
 The app you use and the server running your agents can be on different machines.
 When a server is behind your web or desktop app, the update button at the bottom
 of the sidebar and **Settings → Environments** offer to update it.
@@ -124,10 +129,6 @@ If you decline the restart for a background service installed by an older
 release, the service can stay down after a crash or reboot until you run
 `f4 service restart`.
 
-If you run the server with `npx` rather than an installed `f4`, there is
-nothing to update on the host: stop the server and relaunch it as
-`npx f4@<client-version>` with the same subcommand and options.
-
 ## If an update fails
 
 Keep the client open until it reconnects or reports a failure. A failed service
@@ -164,13 +165,12 @@ details** to include the error in a bug report.
 
 ## Registries and proxies
 
-Each server checks F4code releases, and providers installed with npm, through
-its own npm, so the checks use npm's configured registry, authentication, and
-proxy settings. Providers installed with Homebrew or pnpm check through those
-tools.
-Configure npm on the server's machine. If that registry cannot be reached, the
-release shows as unavailable; F4code does not try the public registry instead.
-Machines without npm check the public npm registry directly.
+The CLI checks GitHub releases for `melonlee/f4code` and downloads the matching
+archive from that repository or a configured mirror. Track changes require
+database compatibility metadata from an F4Code launcher package. A registry
+entry with the same name and no migration metadata cannot authorize a switch.
+
+Servers use the configured package manager to check providers for updates.
 
 ## Update providers
 
@@ -184,8 +184,7 @@ provider at the same CLI.
 
 After a successful provider CLI update, F4code refreshes model discovery for
 every enabled instance of that provider using its own configuration. Connected
-clients receive the refreshed catalogs automatically. Provider update checks
-must be enabled to download the latest F4code model catalog.
+clients receive the refreshed catalogs automatically.
 
 Provider updates do not restart running chats. An existing session can keep
 using the previous CLI until it ends. If discovery fails, check the provider
@@ -203,12 +202,6 @@ The same page lets you refresh provider status and update supported providers.
 These controls require a connected environment and permission to operate it.
 Provider update checks and restart continuation preferences are in
 **Settings → Maintenance**. If provider update checks are disabled, enable them
-there before refreshing to find newer versions. The same setting controls whether
-F4code downloads model catalog updates, so with it off new models may not appear
-until you enable it and refresh provider status.
+there before refreshing to find newer versions.
 
-Install App Store or Google Play releases as usual. The mobile app can also
-download updates in the background and apply them when you next leave the app.
-It saves drafts and queued messages before restarting. If you keep the app open
-for a long time, it may ask to install immediately; choosing **Later** leaves the
-update queued for the next suitable moment.
+To update the mobile client itself, [build a new version](../../apps/mobile/README.md).
