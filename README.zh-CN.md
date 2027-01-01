@@ -1,6 +1,6 @@
 <h1 align="center">
   <a href="./docs/user/install.md">
-    <img src="./pics/features/f4code.webp" width="100%" alt="F4Code — Freedom 4 Code" />
+    <img src="./pics/features/f4code.webp" width="100%" alt="安装 F4Code — Freedom 4 Code" />
   </a>
 </h1>
 
@@ -22,7 +22,7 @@ Codex、Claude Code、Cursor、Grok、OpenCode、Antigravity、Kiro、Pi、Muse 
 
 ## 切换编程助手，选择常用 IDE
 
-![纸飞机从叠放的编辑器窗口飞向港湾。](./pics/features/agents-and-editors.webp)
+![三个代表编程助手的按键连到同一个编辑器，选中的按键亮起。](./pics/features/agents-and-editors.webp)
 
 在「设置 → 智能体提供方」中为项目启用需要的编程助手，再从输入框的模型选择器切换。
 在网页或桌面端打开选择器后，按 **⌘/Ctrl + Shift + ↑/↓** 就能切到另一个助手。
@@ -61,7 +61,7 @@ Codex、Claude Code、Cursor、Grok、OpenCode、Antigravity、Kiro、Pi、Muse 
 
 ## 本地模型优先
 
-![海边小屋里，笔记本电脑直连本地模型服务器。](./pics/features/local-models.webp)
+![笔记本电脑内的芯片运行本地模型，生成的代码出现在屏幕上。](./pics/features/local-models.webp)
 
 - **一步接入本地模型。** 从首次运行、设置、模型选择器或命令面板开始，F4Code 会找到你机器上的服务
   端（Ollama、LM Studio、llama.cpp、vLLM、SGLang、TensorFold），把 agent 链到你选的那个，并把它的
@@ -84,7 +84,7 @@ Codex、Claude Code、Cursor、Grok、OpenCode、Antigravity、Kiro、Pi、Muse 
 
 ## 三个界面，一个服务器
 
-![纸飞机掠过灯塔，把笔记本上的对话带到手机。](./pics/features/cross-device.webp)
+![台式机、笔记本电脑和手机上显示同一段编程对话。](./pics/features/cross-device.webp)
 
 - **网页** —— 由 `f4` 命令在本地提供，或指向你自己运行的任意环境。
 - **桌面** —— Electron 应用，打包了 server runner，可以充当远程连接的宿主。
@@ -92,7 +92,7 @@ Codex、Claude Code、Cursor、Grok、OpenCode、Antigravity、Kiro、Pi、Muse 
 
 ## 从审阅改动到发起 PR
 
-![飞行员熊猫沿海面上的 Git 分支飞行，航迹分开后重新合并。](./pics/features/git-workflow.webp)
+![熊猫飞行员乘着终端键帽，飞过代码差异和已合并的 Git 分支。](./pics/features/git-workflow.webp)
 
 打开差异面板，就能看到助手在这一轮改了哪些文件。要提交、推送或发起 PR，在会话详情中展开对应的仓库即可。[了解源代码管理](./docs/user/source-control.md)
 

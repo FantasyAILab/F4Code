@@ -1,6 +1,6 @@
 <h1 align="center">
   <a href="./docs/user/install.md">
-    <img src="./pics/features/f4code.webp" width="100%" alt="F4Code — Freedom 4 Code" />
+    <img src="./pics/features/f4code.webp" width="100%" alt="Install F4Code — Freedom 4 Code" />
   </a>
 </h1>
 
@@ -24,7 +24,7 @@ Antigravity, Kiro, Pi, Muse Code and fx.
 
 ## Switch agents and choose your editor
 
-![A paper plane takes off from three editor windows above a harbor.](./pics/features/agents-and-editors.webp)
+![Three agent keys connect to one code editor. The selected key lights up.](./pics/features/agents-and-editors.webp)
 
 In **Settings → Providers**, choose which coding agents to enable for a project. Switch between
 them in the composer's model picker. On web and desktop, press **⌘/Ctrl + Shift + ↑/↓** while the
@@ -72,7 +72,7 @@ such as Cursor, VS Code or Zed.
 
 ## Local models come first
 
-![A laptop connects directly to a local server inside a seaside cabin.](./pics/features/local-models.webp)
+![A chip inside a laptop runs a local model that generates code on screen.](./pics/features/local-models.webp)
 
 - **One step to a local model.** From first run, Settings, the model picker, or the command palette,
   F4Code finds the servers on your machine (Ollama, LM Studio, llama.cpp, vLLM, SGLang, TensorFold),
@@ -96,7 +96,7 @@ Full detail is in [Local models](./docs/user/local-models.md).
 
 ## Three surfaces, one server
 
-![A paper plane carries the same conversation from a laptop to a phone.](./pics/features/cross-device.webp)
+![A desktop, laptop and phone show the same coding conversation.](./pics/features/cross-device.webp)
 
 - **Web** — served locally by the `f4` command, or pointed at any environment you run.
 - **Desktop** — an Electron app that bundles the server runner and can host remote connections.
@@ -104,7 +104,7 @@ Full detail is in [Local models](./docs/user/local-models.md).
 
 ## From diff to pull request
 
-![The F4 pilot follows a Git branch as it splits and rejoins over the sea.](./pics/features/git-workflow.webp)
+![The F4 panda pilot rides a terminal key past a code diff and a merged Git branch.](./pics/features/git-workflow.webp)
 
 Open the **Diff** pane to see what the agent changed in a turn. To commit, push or open a pull
 request, expand the repository in the thread details panel. [Source control](./docs/user/source-control.md)
