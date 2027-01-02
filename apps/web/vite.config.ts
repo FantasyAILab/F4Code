@@ -274,11 +274,20 @@ function bundledDevStableNamesPlugin(): Plugin {
   };
 }
 
-// Keep the initial browser title aligned with the app name before client startup.
-function bootstrapTitlePlugin(): Plugin {
+function bootstrapHtmlPlugin(): Plugin {
   return {
-    name: "f4code:bootstrap-title",
-    transformIndexHtml(html) {
+    name: "f4code:bootstrap-html",
+    async transformIndexHtml(html, context) {
+      // Vite only inlines HTML image URLs at build time. In dev the logo is outside the web root.
+      if (context.server) {
+        const pilot = await NodeFSP.readFile(
+          new URL("../../assets/prod/logo.svg", import.meta.url),
+        );
+        html = html.replace(
+          "../../assets/prod/logo.svg?inline",
+          `data:image/svg+xml;base64,${pilot.toString("base64")}`,
+        );
+      }
       return html.replace(/<title>[^<]*<\/title>/, "<title>F4Code</title>");
     },
   };
@@ -309,9 +318,11 @@ export default defineConfig(({ command }) => {
         },
       },
     },
+    // Concurrent web and Electron servers must not replace each other's optimized chunks.
+    ...(command === "serve" && port !== 5733 ? { cacheDir: `node_modules/.vite/dev-${port}` } : {}),
     assetsInclude: ["**/*.wasm"],
     plugins: [
-      bootstrapTitlePlugin(),
+      bootstrapHtmlPlugin(),
       devCompressionPlugin(),
       chunkCycleGuardPlugin(),
       builtDev

@@ -1,6 +1,6 @@
 <h1 align="center">
   <a href="./docs/user/install.md">
-    <img src="./pics/features/f4code.webp" width="100%" alt="安装 F4Code — Freedom 4 Code" />
+    <img src="./pics/features/f4code.webp" width="100%" alt="安装 F4Code — 飞向落日的熊猫飞行员" />
   </a>
 </h1>
 
@@ -19,6 +19,7 @@
 
 F4Code 的 Node.js 服务通过 WebSocket 把桌面、网页和手机连接到同一组会话。它能调用你安装的
 Codex、Claude Code、Cursor、Grok、OpenCode、Antigravity、Kiro、Pi、Muse Code 和 fx。
+要接入 **DeepSeek Harness** 或 **WorkBuddy Code**，可以在添加提供方时选择[本地 ACP 预设](./docs/user/providers-acp.md#add-a-local-command)。
 
 ## 切换编程助手，选择常用 IDE
 
@@ -33,6 +34,8 @@ Codex、Claude Code、Cursor、Grok、OpenCode、Antigravity、Kiro、Pi、Muse 
 ## 你能得到什么
 
 - **你自己的订阅。** F4Code 不转售 token，它驱动的是你本来就登录好的 agent。
+- **[目标模式](./docs/user/composer.md#goals)。** 点击输入框旁的靶心，写下希望达成的结果。Codex、Claude Code 和支持该功能的 OpenCode 版本可以跨轮次持续执行。
+- **剩余额度。** 桌面和网页版的侧栏圆环显示各提供方剩余比例最低的一项额度。悬停或点击圆环，可查看各项额度和重置时间。
 - **本地模型优先。** 在机器上发现一个服务端，把 agent 链过去，它的模型就成为默认。见[下文](#本地模型优先)。
 - **桌面、网页、手机。** 一个服务器，所有客户端看到同一批 thread。iOS 和 Android 都有应用。
 - **为远程而做。** agent 可以跑在任意机器上，通过局域网、Tailscale、SSH 或隧道连接。支持端到端加密。
@@ -145,8 +148,10 @@ vp i
 vp run dist:desktop:linux   # 产物落在 release/
 ```
 
-macOS arm64 版本目前通过 GitHub Releases 手动分发。更新检查还没有接到真实服务器，需要更新时请从
-Releases 下载新版本。
+Apple 芯片 Mac 的未签名稳定版会在启动后及每四小时检查一次 GitHub Releases。
+发现新版本后，可查看更新说明、下载、稍后提醒或跳过该版本。手动检查仍会显示跳过的版本。
+客户端下载并校验 DMG 后会自动打开它。请等任务结束后退出 F4Code，再将新版拖到“应用程序”中替换旧版。
+使用 v0.1.14 或更早版本时，请先从 GitHub Releases 手动安装一次新版。
 
 ## 文档
 

@@ -30,9 +30,20 @@ code; review an agent's source and license before adding it.
 
 ## Add a local command
 
-In **Settings → Providers → Add provider**, select **Show more**, then **Local ACP command**. Enter the executable
-name or path on the selected environment, add one literal argument per row, and choose a display
-name. For DeepSeek Harness, use `dsh` with arguments `--profile` and `acp`.
+In **Settings → Providers → Add provider**, choose **DeepSeek Harness** directly or open
+**Show more** for **WorkBuddy Code**. Both presets fill in the command and display name.
+For other agents, choose **Show more → Local ACP command** and enter the executable
+and one literal argument per row.
+
+- **DeepSeek Harness** runs [`dsh --profile acp`](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/cli-help.md).
+  Use the standalone CLI or install the `dsh` command from the
+  [Desktop app menu](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.zh.md).
+- **WorkBuddy Code** runs [`codebuddy --acp`](https://cloud.tencent.com.cn/document/product/1831/137021).
+  Install and sign in to WorkBuddy Code CLI on the selected server.
+
+Check the command on the machine running F4code's server. If the executable is outside its
+PATH, enter the full path before continuing. These presets start new ACP sessions and do
+not import conversations from desktop apps.
 
 Local commands require no registry entry or download. Environment overrides apply to the command;
 credentials and skills remain managed by the installed agent or its wrapper. Models and reasoning

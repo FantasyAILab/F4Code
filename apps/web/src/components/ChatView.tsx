@@ -2573,6 +2573,7 @@ export default function ChatView(props: ChatViewProps) {
     threadStatusLine,
     shortcuts: threadLifecycleShortcuts,
   } = useThreadLifecycle({
+    goalDriver: conversationProviderStatus?.driver,
     environmentId,
     routeThreadKey,
     currentRouteThreadKeyRef,

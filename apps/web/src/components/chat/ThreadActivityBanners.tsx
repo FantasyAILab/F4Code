@@ -2,6 +2,7 @@ import type {
   EnvironmentId,
   OrchestrationV2PendingBackgroundTask,
   OrchestrationV2ProviderGoal,
+  ProviderDriverKind,
   OrchestrationV2ProviderSession,
   ThreadId,
 } from "@f4code/contracts";
@@ -9,6 +10,7 @@ import type { EnvironmentThreadShell, ThreadStructure } from "@f4code/client-run
 import {
   presentPendingBackgroundWork,
   presentProviderGoal,
+  goalControls,
   type RunStopPresentation,
 } from "@f4code/client-runtime/state/thread-execution";
 import { childThreadInputsTitle } from "@f4code/client-runtime/state/threads";
@@ -97,12 +99,15 @@ export function goalNowItem(
   input: {
     readonly threadId: ThreadId;
     readonly goal: OrchestrationV2ProviderGoal;
+    readonly driver: ProviderDriverKind | undefined;
+    readonly canOperateThread: boolean;
     readonly isWorking: boolean;
     readonly onSendCommand: (text: string, failureMessage: string) => Promise<void>;
   },
   resolve: MessageResolver = m,
 ): ThreadNowItem {
   const { isWorking, onSendCommand } = input;
+  const controls = goalControls(input.driver);
   const presentation = presentProviderGoal(input.goal, isWorking, resolve);
   return {
     id: `goal:${input.threadId}`,
@@ -125,28 +130,41 @@ export function goalNowItem(
     ),
     description: presentation.objective,
     // Clear stops goal work; Resume would stop unrelated work, so it waits.
-    actions: (
-      <>
-        {presentation.canResume && !isWorking ? (
-          <>
-            <InlineButton
-              onClick={() =>
-                void onSendCommand("/goal resume", resolve(msg("Failed to resume goal.")))
-              }
-            >
-              <T context="verb, resumes the goal">Resume</T>
-            </InlineButton>
-            <span aria-hidden>·</span>
-          </>
-        ) : null}
-        <InlineButton
-          tone="muted"
-          onClick={() => void onSendCommand("/goal clear", resolve(msg("Failed to clear goal.")))}
-        >
-          <T context="verb, clears the goal">Clear</T>
-        </InlineButton>
-      </>
-    ),
+    actions:
+      input.canOperateThread && controls.canClear ? (
+        <>
+          {controls.canPause && input.goal.status === "active" ? (
+            <>
+              <InlineButton
+                onClick={() =>
+                  void onSendCommand("/goal pause", resolve(msg("Failed to pause goal.")))
+                }
+              >
+                <T context="verb, pauses the goal">Pause</T>
+              </InlineButton>
+              <span aria-hidden>·</span>
+            </>
+          ) : null}
+          {controls.canPause && presentation.canResume && !isWorking ? (
+            <>
+              <InlineButton
+                onClick={() =>
+                  void onSendCommand("/goal resume", resolve(msg("Failed to resume goal.")))
+                }
+              >
+                <T context="verb, resumes the goal">Resume</T>
+              </InlineButton>
+              <span aria-hidden>·</span>
+            </>
+          ) : null}
+          <InlineButton
+            tone="muted"
+            onClick={() => void onSendCommand("/goal clear", resolve(msg("Failed to clear goal.")))}
+          >
+            <T context="verb, clears the goal">Clear</T>
+          </InlineButton>
+        </>
+      ) : null,
   };
 }
 

@@ -1,5 +1,6 @@
 import { thrownErrorMessage } from "@f4code/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
+import { DeepSeekIcon, type Icon } from "../Icons";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
@@ -68,12 +69,36 @@ import { useSecretSources } from "./SecretSourceInput";
 
 const INSTANCE_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
 const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
+const DEEPSEEK = {
+  name: "DeepSeek Harness",
+  commandPath: "dsh",
+  commandArgs: ["--profile", "acp"],
+};
+const WORKBUDDY = { name: "WorkBuddy Code", commandPath: "codebuddy", commandArgs: ["--acp"] };
+const PRIORITY: readonly string[] = [
+  "codex",
+  "pi",
+  "claudeAgent",
+  "antigravity",
+  "cursor",
+  "acpRegistry",
+];
+
 const ACP_REGISTRY_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
 const DEFAULT_DRIVER_OPTION = providerClients.definitions[0]!;
 const DRIVER_OPTIONS = providerClients.definitions.filter(
   (option) => option.driverKind !== ACP_REGISTRY_DRIVER_KIND,
 );
-const FEATURED_DRIVER_OPTIONS = DRIVER_OPTIONS.filter((option) => option.featured !== false);
+const FEATURED_DRIVER_OPTIONS = [
+  ...DRIVER_OPTIONS.filter((option) => option.featured !== false),
+  { driverKind: ACP_REGISTRY_DRIVER_KIND, label: DEEPSEEK.name, optionIcon: DeepSeekIcon },
+].sort((a, b) => priority(a.driverKind) - priority(b.driverKind));
+
+function priority(driver: ProviderDriverKind) {
+  const index = PRIORITY.indexOf(driver);
+  return index < 0 ? PRIORITY.length : index;
+}
+
 const MORE_DRIVER_OPTIONS = DRIVER_OPTIONS.filter((option) => option.featured === false);
 const EMPTY_CONFIG_DRAFT: Record<string, unknown> = {};
 function validateInstanceId(
@@ -99,8 +124,12 @@ function ProviderOptionGrid({
   onValueChange,
   ...labelProps
 }: {
-  readonly options: ReadonlyArray<ProviderClientDefinition>;
-  readonly value: ProviderDriverKind;
+  readonly options: ReadonlyArray<
+    Pick<ProviderClientDefinition, "driverKind" | "label" | "badgeLabel"> & {
+      readonly optionIcon?: Icon;
+    }
+  >;
+  readonly value: ProviderDriverKind | null;
   readonly disabled: boolean;
   readonly onValueChange: (value: string) => void;
   readonly "aria-label"?: string;
@@ -120,11 +149,15 @@ function ProviderOptionGrid({
           value={option.driverKind}
           className="relative flex cursor-pointer items-center gap-3 rounded-lg bg-card px-3 py-3 text-left text-muted-foreground outline-none ring-1 ring-black/5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:bg-primary/8 data-checked:text-foreground data-checked:ring-2 data-checked:ring-inset data-checked:ring-primary data-checked:hover:bg-primary/8 dark:bg-white/3 dark:ring-white/5 dark:hover:bg-white/5 dark:data-checked:bg-primary/15 dark:data-checked:ring-primary dark:data-checked:hover:bg-primary/15"
         >
-          <ProviderInstanceIcon
-            driverKind={option.driverKind}
-            displayName={option.label}
-            iconClassName="size-4"
-          />
+          {option.optionIcon ? (
+            <option.optionIcon aria-hidden className="size-4 shrink-0" />
+          ) : (
+            <ProviderInstanceIcon
+              driverKind={option.driverKind}
+              displayName={option.label}
+              iconClassName="size-4"
+            />
+          )}
           <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
             {option.label}
           </span>
@@ -183,8 +216,10 @@ export function AddProviderInstanceDialog({
   const acpRegistryAllowed = isManagedDriverAllowed(managedPolicy, ACP_REGISTRY_DRIVER_KIND);
   const [driver, setDriver] = useState<ProviderDriverKind>(
     () =>
-      (featuredDriverOptions[0] ?? moreDriverOptions[0])?.driverKind ??
-      (acpRegistryAllowed ? ACP_REGISTRY_DRIVER_KIND : DEFAULT_DRIVER_KIND),
+      (
+        featuredDriverOptions.find((option) => option.driverKind !== ACP_REGISTRY_DRIVER_KIND) ??
+        moreDriverOptions[0]
+      )?.driverKind ?? (acpRegistryAllowed ? ACP_REGISTRY_DRIVER_KIND : DEFAULT_DRIVER_KIND),
   );
   const [identityByDriver, setIdentityByDriver] = useState<Record<string, ProviderIdentityDraft>>(
     {},
@@ -193,7 +228,8 @@ export function AddProviderInstanceDialog({
   const [localEnvironment, setLocalEnvironment] = useState<
     ReadonlyArray<ProviderInstanceEnvironmentVariable>
   >([]);
-  const [isManualAcpConfiguration, setIsManualAcpConfiguration] = useState(false);
+  const [acpForm, setAcpForm] = useState<"manual" | "deepseek" | null>(null);
+  const isManualAcpConfiguration = acpForm !== null;
   const [showMoreProviders, setShowMoreProviders] = useState(initialShowMoreProviders);
   const [configByDriver, setConfigByDriver] = useState<Record<string, Record<string, unknown>>>({});
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
@@ -273,8 +309,13 @@ export function AddProviderInstanceDialog({
     });
   };
   const selectDriver = (value: string) => {
+    if (value === ACP_REGISTRY_DRIVER_KIND) {
+      handleLocalAcpConfiguration(DEEPSEEK);
+      setShowMoreProviders(true);
+      return;
+    }
     setDriver(ProviderDriverKind.make(value));
-    setIsManualAcpConfiguration(false);
+    setAcpForm(null);
     setHasAttemptedSubmit(false);
   };
   const setIdentityDraft = (update: Partial<ProviderIdentityDraft>) => {
@@ -324,7 +365,7 @@ export function AddProviderInstanceDialog({
       existingIds,
     );
     setSelectedAcp(agent);
-    setIsManualAcpConfiguration(false);
+    setAcpForm(null);
     setIdentityByDriver((existing) =>
       updateProviderIdentityDraft(existing, ACP_REGISTRY_DRIVER_KIND, {
         label: nextLabel,
@@ -346,7 +387,7 @@ export function AddProviderInstanceDialog({
   const handleManualAcpConfiguration = () => {
     setDriver(ACP_REGISTRY_DRIVER_KIND);
     setSelectedAcp(null);
-    setIsManualAcpConfiguration(true);
+    setAcpForm("manual");
     setConfigByDriver((existing) => {
       const next = { ...existing };
       delete next[ACP_REGISTRY_DRIVER_KIND];
@@ -361,17 +402,21 @@ export function AddProviderInstanceDialog({
     setHasAttemptedSubmit(false);
   };
 
-  const handleLocalAcpConfiguration = () => {
+  const handleLocalAcpConfiguration = (preset?: typeof DEEPSEEK) => {
     setDriver(ACP_REGISTRY_DRIVER_KIND);
     setSelectedAcp(null);
-    setIsManualAcpConfiguration(true);
+    setAcpForm(preset === DEEPSEEK ? "deepseek" : "manual");
     setConfigByDriver((existing) => ({
       ...existing,
-      [ACP_REGISTRY_DRIVER_KIND]: { source: "local", commandArgs: [] },
+      [ACP_REGISTRY_DRIVER_KIND]: {
+        source: "local",
+        commandArgs: preset?.commandArgs ?? [],
+        ...(preset ? { commandPath: preset.commandPath } : {}),
+      },
     }));
     setIdentityByDriver((existing) =>
       updateProviderIdentityDraft(existing, ACP_REGISTRY_DRIVER_KIND, {
-        label: gt("Local ACP"),
+        label: preset?.name ?? gt("Local ACP"),
         instanceIdOverride: null,
       }),
     );
@@ -500,7 +545,7 @@ export function AddProviderInstanceDialog({
                 </div>
                 <ProviderOptionGrid
                   options={featuredDriverOptions}
-                  value={driver}
+                  value={isAcpRegistry && acpForm !== "deepseek" ? null : driver}
                   disabled={isPreparingRegistryAgent}
                   onValueChange={selectDriver}
                   aria-labelledby="add-instance-driver-label"
@@ -529,7 +574,30 @@ export function AddProviderInstanceDialog({
                         onValueChange={selectDriver}
                         aria-label={gt("More providers")}
                       />
-                      {!acpRegistryAllowed ? null : (
+                      {acpRegistryAllowed && !isManualAcpConfiguration ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isPreparingRegistryAgent}
+                            onClick={() => handleLocalAcpConfiguration()}
+                          >
+                            <T>Local ACP command</T>
+                          </Button>
+                          <Button
+                            title={[WORKBUDDY.commandPath, ...WORKBUDDY.commandArgs].join(" ")}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isPreparingRegistryAgent}
+                            onClick={() => handleLocalAcpConfiguration(WORKBUDDY)}
+                          >
+                            {WORKBUDDY.name}
+                          </Button>
+                        </div>
+                      ) : null}
+                      {!acpRegistryAllowed || isManualAcpConfiguration ? null : (
                         <div className="flex items-center gap-3 text-xs text-muted-foreground">
                           <div aria-hidden className="flex-1 border-t border-border/70" />
                           <span>
@@ -557,7 +625,7 @@ export function AddProviderInstanceDialog({
                             </div>
                             <Button
                               onClick={() => {
-                                setIsManualAcpConfiguration(false);
+                                setAcpForm(null);
                                 setHasAttemptedSubmit(false);
                               }}
                               size="xs"
@@ -596,7 +664,6 @@ export function AddProviderInstanceDialog({
                             providerInstances={settings.providerInstances}
                             onPrepared={handleAcpPrepared}
                             onManualConfiguration={handleManualAcpConfiguration}
-                            onLocalConfiguration={handleLocalAcpConfiguration}
                           />
                           {isAcpRegistry && hasAttemptedSubmit && acpSelectionError ? (
                             <p className="mt-2 text-2xs text-destructive">{acpSelectionError}</p>

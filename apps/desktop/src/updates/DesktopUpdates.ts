@@ -33,6 +33,9 @@ import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopObservability from "../app/DesktopObservability.ts";
 import * as DesktopState from "../app/DesktopState.ts";
+import { msg } from "gt-i18n";
+import { m } from "../i18n/messages.ts";
+import { checkGitHubDmg } from "../electron/GitHubDmg.ts";
 import * as ElectronUpdater from "../electron/ElectronUpdater.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as IpcChannels from "../ipc/channels.ts";
@@ -396,6 +399,7 @@ export const make = Effect.gen(function* () {
   // Any user can set the mock flag, so it never replaces an administrator's update source.
   const mockUpdates = config.mockUpdates && policy.message === null;
 
+  const dmgRepository = yield* Ref.make<string | undefined>(undefined);
   const appUpdateYmlConfigRef = yield* Ref.make<Option.Option<AppUpdateYmlConfig>>(Option.none());
   const activeUpdateActionRef = yield* Ref.make<Option.Option<UpdateAction>>(Option.none());
   const installRunningBackendsRef = yield* Ref.make<
@@ -626,6 +630,54 @@ export const make = Effect.gen(function* () {
         yield* setState(reduceDesktopUpdateStateOnCheckStart(state, yield* currentIsoTimestamp));
       }
       yield* logUpdaterInfo("checking for updates", { reason });
+
+      const repository = yield* Ref.get(dmgRepository);
+      if (repository && state.channel === "latest") {
+        const context = yield* Effect.context<never>();
+        const result = yield* Effect.tryPromise({
+          try: (signal) =>
+            checkGitHubDmg({
+              repository,
+              current: environment.appVersion,
+              stateDir: environment.stateDir,
+              manual: reason === "menu" || reason === "web-ui",
+              signal,
+              progress: (version, percent) =>
+                Effect.runPromiseWith(context)(
+                  setState({
+                    ...state,
+                    status: "downloading",
+                    availableVersion: version,
+                    downloadPercent: percent,
+                    errorContext: null,
+                    message: null,
+                    canRetry: false,
+                  }),
+                ),
+            }),
+          catch: (cause) =>
+            new ElectronUpdater.ElectronUpdaterCheckForUpdatesError({
+              channel: state.channel,
+              cause,
+            }),
+        }).pipe(Effect.result);
+        const now = yield* currentIsoTimestamp;
+        if (result._tag === "Failure") {
+          const downloading = (yield* Ref.get(updateStateRef)).status === "downloading";
+          const message = downloading
+            ? m(msg("Could not download, verify or open the update. Please try again."))
+            : m(msg("Could not check for updates."));
+          yield* logUpdaterError(message, {
+            cause: describeUpdateErrorCause(result.failure.cause),
+          });
+          yield* setState(reduceDesktopUpdateStateOnCheckFailure(state, message, now));
+        } else {
+          const next = reduceDesktopUpdateStateOnNoUpdate(state, now);
+          // A mounted DMG still needs a manual install. Never advertise a restart or remote install.
+          yield* setState(result.success === "current" ? next : { ...next, status: "idle" });
+        }
+        return true;
+      }
 
       return yield* runUpdaterCheck(allowDowngrade).pipe(
         Effect.as(true),
@@ -1353,7 +1405,36 @@ export const make = Effect.gen(function* () {
       const settings = yield* desktopSettings.get;
       const disabledReason = yield* resolveDisabledReason;
       // A blocked nightly channel still lets the user switch back to stable, so it stays updatable.
-      yield* Ref.set(desktopState.canInstallUpdates, Option.isNone(disabledReason));
+      const feed = Option.getOrUndefined(appUpdateYmlConfig);
+      if (
+        Option.isNone(disabledReason) &&
+        !mockUpdates &&
+        !policy.feedUrl &&
+        environment.platform === "darwin" &&
+        environment.runtimeInfo.appArch === "arm64" &&
+        feed?.provider === "github" &&
+        feed.owner &&
+        feed.repo &&
+        /^[a-zA-Z0-9_-]+$/.test(feed.owner) &&
+        /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(feed.repo)
+      ) {
+        const manual = yield* fileSystem
+          .readFileString(environment.path.join(environment.appRoot, "package.json"))
+          .pipe(
+            Effect.flatMap(
+              Schema.decodeUnknownEffect(
+                Schema.fromJsonString(Schema.Struct({ f4codeDmgUpdates: Schema.Boolean })),
+              ),
+            ),
+            Effect.map((pkg) => pkg.f4codeDmgUpdates),
+            Effect.orElseSucceed(() => false),
+          );
+        if (manual) yield* Ref.set(dmgRepository, `${feed.owner}/${feed.repo}`);
+      }
+      yield* Ref.set(
+        desktopState.canInstallUpdates,
+        Option.isNone(disabledReason) && !(yield* Ref.get(dmgRepository)),
+      );
       yield* setState(
         yield* baseUpdateState(
           settings.updateChannel,

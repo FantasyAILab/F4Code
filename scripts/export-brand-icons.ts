@@ -17,6 +17,7 @@ import sharp from "sharp";
 import {
   BRAND_ASSET_PATHS,
   DEVELOPMENT_PUBLIC_ICON_OVERRIDES,
+  PRODUCTION_ICON_BACKGROUND,
   resolveWebIconOverrides,
 } from "./lib/brand-assets.ts";
 import { encodePngIco, readPngDimensions, WINDOWS_ICON_SIZES } from "./lib/icon-export.ts";
@@ -571,7 +572,14 @@ const renderProduction = Effect.fn("iconExport.renderProduction")(function* (
           .resize(width)
           .png()
           .toBuffer();
-        return sharp({ create: { width: size, height: size, channels: 3, background: "#fff3d9" } })
+        return sharp({
+          create: {
+            width: size,
+            height: size,
+            channels: 3,
+            background: PRODUCTION_ICON_BACKGROUND,
+          },
+        })
           .composite([{ input: pilot }])
           .removeAlpha()
           .png()

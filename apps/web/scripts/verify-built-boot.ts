@@ -40,8 +40,8 @@ try {
   });
 
   await page.goto(`${origin}/`);
-  // React replaces the static #boot-shell splash when it mounts; showBootError fills it instead.
-  const settled = await page.waitForSelector("#root > :not(#boot-shell), #boot-error-reload", {
+  // The first app content hides the static splash. Startup errors replace the splash instead.
+  const settled = await page.waitForSelector("#root > :not(#boot-pending), #boot-error-reload", {
     timeout: timeoutMs,
   });
 
@@ -50,6 +50,7 @@ try {
     for (const error of errors) console.error(error);
     process.exitCode = 1;
   } else {
+    await page.waitForSelector("#boot-shell", { state: "hidden", timeout: timeoutMs });
     console.log("The built web client booted and mounted React.");
   }
 } finally {

@@ -340,7 +340,13 @@ Claude instances can also compact idle threads for you. See
 
 ## Goals
 
-With Codex, Claude, and OpenCode 2.2.5 or later, send `/goal` followed by what "done" means, for example
+With Codex, Claude, or OpenCode 2.2.5 or later, select **Goal mode** (the target beside the
+message box) and describe what counts as done. You can also select it after typing.
+Select it again before sending to return to a normal message without losing your text.
+Use a text-only message. When a provider offers a `/plan` command, **Plan mode** adds that
+command instead.
+
+You can also type `/goal` followed by your objective, for example
 `/goal all tests in packages/api pass`. The agent keeps working across turns
 until it judges the goal met. The thread shows **Goal** while it works, and a
 line at the end of the thread (above the composer on mobile) shows the goal and

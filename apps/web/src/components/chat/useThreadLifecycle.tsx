@@ -24,6 +24,7 @@ import {
   type ScopedThreadRef,
   type ThreadId,
   ProviderInteractionMode,
+  ProviderDriverKind,
   RuntimeMode,
 } from "@f4code/contracts";
 import {
@@ -98,6 +99,7 @@ type PendingThreadRequests = ReturnType<typeof usePendingThreadRequests>;
 type LocalDispatchState = ReturnType<typeof useLocalDispatchState>;
 
 interface ThreadLifecycleInput {
+  readonly goalDriver: ProviderDriverKind | undefined;
   readonly environmentId: EnvironmentId;
   readonly routeThreadKey: string;
   readonly currentRouteThreadKeyRef: { readonly current: string | null };
@@ -610,6 +612,8 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
           {
             threadId: activeThread.id,
             goal: activeGoal,
+            driver: input.goalDriver,
+            canOperateThread,
             isWorking,
             onSendCommand: sendStandaloneCommandStable,
           },

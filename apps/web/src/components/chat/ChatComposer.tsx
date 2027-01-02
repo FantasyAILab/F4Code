@@ -254,7 +254,13 @@ import { observeResize } from "~/lib/observeResize";
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
 import { m as resolveMessage } from "../../i18n/messages";
-import { BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
+import {
+  composerCommandMode,
+  composerCommandModes,
+  toggleComposerCommandMode,
+} from "@f4code/client-runtime/state/thread-execution";
+import { ComposerControl } from "./ComposerControl";
+import { BuildingIcon, PlayIcon, ReplyIcon, TargetIcon, ListChecksIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@f4code/shared/assistantCitations";
 import { assistantCitationNavigation } from "../../lib/assistantCitationNavigation";
@@ -1031,8 +1037,27 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     selectedModel,
     m,
   );
+  const selectedProviderStatus = selectedProviderEntry?.snapshot ?? null;
+  const commandMode = composerCommandMode(prompt);
+  const commandModes = composerCommandModes(selectedProviderStatus);
+  const showCommandModes =
+    !activePendingProgress &&
+    !activePendingApproval &&
+    multipleModelSelections === null &&
+    !projectSelectionRequired &&
+    (commandMode !== null || !prompt.trimStart().startsWith("/"));
+  const hasCommandAttachments =
+    composerFiles.length > 0 ||
+    composerImages.length > 0 ||
+    (activeEditingQueuedAttachments?.length ?? 0) > 0;
   const sendDisabledReason =
     externalSendDisabledReason ??
+    (!activePendingProgress &&
+    commandMode === "goal" &&
+    commandModes.includes("goal") &&
+    hasCommandAttachments
+      ? gt("Remove attachments to use this mode.")
+      : null) ??
     (multipleModelSelections?.length === 0 ? gt("Select at least one model.") : null) ??
     (activePendingProgress
       ? attachmentBlockReason
@@ -1040,7 +1065,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         runtimeModeCeilingDenial ??
         (multipleModelSelections === null ? providerSendBlockReason : null)));
   const isSendDisabled = sendDisabledReason !== null;
-  const selectedProviderStatus = selectedProviderEntry?.snapshot ?? null;
   const selectedProviderSkills = selectedProviderStatus
     ? resolveProviderSkillsForCwd(selectedProviderStatus, gitCwd)
     : NO_PROVIDER_SKILLS;
@@ -4086,6 +4110,45 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     "hidden sm:flex",
                 )}
               >
+                {showCommandModes &&
+                  !dictationTakesFooter &&
+                  commandModes.map((mode) => {
+                    const selected = commandMode === mode;
+                    const label = mode === "goal" ? gt("Goal mode") : gt("Plan mode");
+                    const hint =
+                      mode === "goal"
+                        ? gt(
+                            "Describe what counts as done. The agent keeps working toward that goal.",
+                          )
+                        : gt("Ask the agent to plan before making changes.");
+                    return (
+                      <ComposerControl
+                        key={mode}
+                        aria-label={label}
+                        aria-pressed={selected}
+                        title={
+                          hasCommandAttachments && !selected
+                            ? gt("Remove attachments to use this mode.")
+                            : hint
+                        }
+                        disabled={
+                          !canOperateThread ||
+                          speechInput.freezesEditor ||
+                          (hasCommandAttachments && !selected)
+                        }
+                        onClick={() =>
+                          editPromptFromTraitsStable((text) =>
+                            toggleComposerCommandMode(text, mode),
+                          )
+                        }
+                      >
+                        {mode === "goal" ? <TargetIcon /> : <ListChecksIcon />}
+                        <span data-composer-control-label="" className="hidden sm:inline">
+                          {label}
+                        </span>
+                      </ComposerControl>
+                    );
+                  })}
                 {composerAttachButton && !dictationTakesFooter ? (
                   <div className="me-2">{composerAttachButton}</div>
                 ) : null}

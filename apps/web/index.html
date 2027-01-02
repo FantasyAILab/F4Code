@@ -413,36 +413,122 @@
         color: #f5f5f5;
       }
 
+      /* React can mount before the first-run gate has a screen to show. */
+      #root:not(:empty):not(:has(#boot-pending)) + #boot-shell {
+        display: none;
+      }
+
       #boot-shell {
-        position: relative;
+        position: fixed;
+        inset: 0;
         overflow: hidden;
         display: flex;
-        min-height: 100%;
         align-items: center;
         justify-content: center;
-        background: inherit;
-        color: inherit;
+        background: var(--boot-background, #fff9ec);
+        color: var(--boot-foreground, #211d20);
       }
 
-      html[data-theme-selected="true"] #boot-shell {
-        background: var(--boot-background);
-        color: var(--boot-foreground);
+      html.dark #boot-shell {
+        background: var(--boot-background, #141419);
+        color: var(--boot-foreground, #fff4dd);
       }
 
-      #boot-shell-card {
+      #boot-flight {
+        --signal: #dc3825;
+        --sunlight: #e07729;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+        background: radial-gradient(ellipse 65% 70% at 50% 43%, #ffae4326, transparent 75%);
+        font-family: system-ui, sans-serif;
+        font-size: min(12vw, 8.8vh, 76px);
+        user-select: none;
+        -webkit-app-region: drag;
+      }
+
+      html.dark #boot-flight {
+        --signal: #ff5c43;
+        --sunlight: #ffcd70;
+        background: radial-gradient(ellipse 60% 64% at 50% 43%, #ff824423, transparent 75%);
+      }
+
+      #boot-sky {
         position: relative;
-        z-index: 1;
+        width: 10em;
+        aspect-ratio: 720 / 270;
+      }
+
+      #boot-sky svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      #boot-pilot {
+        position: absolute;
+        width: 31%;
+        left: 34.5%;
+        bottom: 0;
+      }
+
+      #boot-wordmark {
         display: flex;
         align-items: center;
-        justify-content: center;
-        width: 96px;
-        height: 96px;
+        gap: 0.24em;
+        transform: skewX(-10deg);
+        font-weight: 900;
+        line-height: 1.05;
+        letter-spacing: -0.025em;
       }
 
-      #boot-shell-logo {
-        width: 64px;
-        height: 64px;
-        object-fit: contain;
+      #boot-wordmark::before,
+      #boot-wordmark::after {
+        content: "";
+        width: 0.88em;
+        height: 0.36em;
+        background: linear-gradient(
+          var(--signal) 24%,
+          transparent 24% 38%,
+          var(--signal) 38% 62%,
+          transparent 62% 76%,
+          var(--signal) 76%
+        );
+        clip-path: polygon(0 0, 100% 0, 100% 100%, 45% 100%);
+      }
+
+      #boot-wordmark::after {
+        transform: scaleX(-1);
+      }
+
+      #boot-motto {
+        margin-top: 1.1em;
+        font:
+          500 clamp(12px, 0.235em, 18px) / 1.4 ui-monospace,
+          "SFMono-Regular",
+          Consolas,
+          monospace;
+        letter-spacing: 0.025em;
+        color: color-mix(in srgb, currentColor 79%, transparent);
+      }
+
+      #boot-motto b {
+        color: var(--signal);
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        #boot-pilot {
+          animation: boot-arrive 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+
+        @keyframes boot-arrive {
+          from {
+            transform: translate(-17%, 4%) rotate(-5deg);
+          }
+        }
       }
 
       /* App CSS locks body and #root scrolling once main loads, so the error screen scrolls itself. */
@@ -650,11 +736,57 @@
     <title>F4code</title>
   </head>
   <body>
-    <div id="root">
-      <div id="boot-shell">
-        <div id="boot-shell-card" aria-label="F4code splash screen">
-          <img id="boot-shell-logo" src="/apple-touch-icon.png" alt="F4code" />
+    <div id="root"></div>
+    <div id="boot-shell">
+      <div id="boot-flight" role="status" translate="no">
+        <div id="boot-sky" aria-hidden="true">
+          <svg viewBox="0 0 720 270" fill="none">
+            <defs>
+              <linearGradient id="boot-sunset" x2="0" y2="1">
+                <stop stop-color="#ffe590" />
+                <stop offset=".5" stop-color="#ffaf47" />
+                <stop offset="1" stop-color="#fa4a2d" />
+              </linearGradient>
+              <clipPath id="boot-sun">
+                <circle cx="360" cy="135" r="115" />
+              </clipPath>
+              <path id="boot-star" d="M0-12Q1-1 9 0Q1 1 0 12Q-1 1-9 0Q-1-1 0-12Z" />
+            </defs>
+            <g stroke="currentColor" stroke-linecap="round">
+              <circle cx="360" cy="135" r="124" opacity=".16" />
+              <path
+                opacity=".32"
+                stroke-dasharray="3 6"
+                d="M16 219C100 218 220 98 155 98S168 257 386 151S603 12 703 45"
+              />
+              <g opacity=".35">
+                <path
+                  d="M86 167h26a18 18 0 0 1 25-13 30 30 0 0 1 58-4 19 19 0 0 1 29 17h60m-181 8h48m9 0h22m-62 8h46"
+                />
+                <path
+                  d="M463 137h37a19 19 0 0 1 25-16 30 30 0 0 1 58 4 15 15 0 0 1 23 12h31m-121 8h65m10 0h12m-61 8h26"
+                />
+              </g>
+            </g>
+            <g clip-path="url(#boot-sun)" fill="url(#boot-sunset)">
+              <path
+                d="M245 20h230v118H245zm0 121h230v17H245zm0 21h230v15H245zm0 20h230v13H245zm0 19h230v10H245zm0 17h230v8H245zm0 16h230v6H245z"
+              />
+            </g>
+            <g fill="var(--sunlight)">
+              <use href="#boot-star" x="215" y="78" />
+              <use href="#boot-star" x="503" y="45" />
+              <use href="#boot-star" x="553" y="199" />
+              <circle cx="124" cy="64" r="2" />
+              <circle cx="196" cy="220" r="2.5" />
+              <circle cx="543" cy="72" r="2" />
+              <circle cx="623" cy="174" r="2" />
+            </g>
+          </svg>
+          <img id="boot-pilot" src="../../assets/prod/logo.svg?inline" alt="" />
         </div>
+        <div id="boot-wordmark" aria-hidden="true">F4Code</div>
+        <div id="boot-motto">Freedom For Code <b>=</b> F4Code</div>
       </div>
     </div>
     <script type="module" src="/src/bootstrap.ts"></script>

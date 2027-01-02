@@ -68,6 +68,7 @@ import {
   limitRecoveryOwnsSnooze,
   presentPendingBackgroundWork,
   presentProviderGoal,
+  goalControls,
 } from "@f4code/client-runtime/state/thread-execution";
 import { resolveSubagentPillSegment } from "@f4code/client-runtime/state/thread-subagents";
 import {
@@ -903,7 +904,7 @@ function ThreadDetailBody(
       };
     }
     if (props.selectedThread.goal !== null && contentPresentationKind === "ready") {
-      const goal = presentProviderGoal(props.selectedThread.goal, false, messages);
+      const goal = presentProviderGoal(props.selectedThread.goal, props.activeThreadBusy, messages);
       const goalDriver = props.serverConfig?.providers.find(
         (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
       )?.driver;
@@ -919,18 +920,21 @@ function ThreadDetailBody(
       });
       // The server rejects Antigravity goal controls and Claude resume. Resume would stop
       // unrelated work, so it waits for the thread to go idle.
-      const goalActions =
-        goalDriver === "antigravity"
-          ? []
-          : [
-              ...(goal.canResume && goalDriver !== "claudeAgent" && !props.activeThreadBusy
-                ? [goalAction(gt("Resume"), gt("Resume goal"), "/goal resume")]
-                : []),
-              goalAction(gt("Clear"), gt("Clear goal"), "/goal clear"),
-            ];
+      const controls = goalControls(goalDriver);
+      const goalActions = !controls.canClear
+        ? []
+        : [
+            ...(controls.canPause && props.selectedThread.goal.status === "active"
+              ? [goalAction(gt("Pause"), gt("Pause goal"), "/goal pause")]
+              : []),
+            ...(goal.canResume && controls.canPause && !props.activeThreadBusy
+              ? [goalAction(gt("Resume"), gt("Resume goal"), "/goal resume")]
+              : []),
+            goalAction(gt("Clear"), gt("Clear goal"), "/goal clear"),
+          ];
       return {
         kind: "goal",
-        label: goal.title,
+        label: [goal.title, goal.usage, goal.objective].filter(Boolean).join(" · "),
         accessibilityLabel: `${goal.title}: ${goal.objective}`,
         actions: goalActions,
       };

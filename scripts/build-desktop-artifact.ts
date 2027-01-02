@@ -960,6 +960,7 @@ interface StagePackageJson {
   readonly version: string;
   readonly buildVersion: string;
   readonly f4codeCommitHash: string;
+  readonly f4codeDmgUpdates?: boolean;
   readonly f4codeWebAuthn?: MacWebAuthnEntitlements;
   readonly private: true;
   readonly packageManager: string;
@@ -3918,6 +3919,13 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     version: appVersion,
     buildVersion: appVersion,
     f4codeCommitHash: commitHash,
+    ...(options.platform === "mac" &&
+    options.arch === "arm64" &&
+    options.target === "dmg" &&
+    !options.signed &&
+    /^\d+\.\d+\.\d+$/.test(appVersion)
+      ? { f4codeDmgUpdates: true }
+      : {}),
     // Read by apps/desktop/src/preview/Passkeys.ts; must match the signed entitlements.
     ...(macWebAuthn ? { f4codeWebAuthn: macWebAuthn } : {}),
     private: true,

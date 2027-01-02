@@ -105,6 +105,7 @@ function RestoreBranchHarness(props: {
   readonly focusComposer: () => void;
 }) {
   const lifecycle = useThreadLifecycle({
+    goalDriver: undefined,
     ...props.thread,
     environmentId,
     currentRouteThreadKeyRef: props.currentRouteThreadKeyRef,

@@ -1,3 +1,5 @@
+export const PRODUCTION_ICON_BACKGROUND = "#FFFFFF";
+
 export const BRAND_ASSET_PATHS = {
   developmentIconComposerProject: "assets/dev/app-icon.icon",
   developmentIosIconPng: "assets/dev/blueprint-ios-1024.png",

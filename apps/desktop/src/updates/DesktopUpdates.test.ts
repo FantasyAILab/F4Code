@@ -17,6 +17,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import { vi } from "vite-plus/test";
+import * as GitHubDmg from "../electron/GitHubDmg.ts";
 import * as ElectronUpdater from "../electron/ElectronUpdater.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
@@ -89,6 +91,34 @@ const nextPublishedState = (emit: () => void) =>
   });
 
 describe("DesktopUpdates", () => {
+  it.effect("routes unsigned DMG builds to GitHub without offering a remote restart", () => {
+    const harness = makeHarness({ dmgBuild: true, env: { F4CODE_DESKTOP_MOCK_UPDATES: "false" } });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        const desktop = yield* DesktopState.DesktopState;
+        const check = vi.spyOn(GitHubDmg, "checkGitHubDmg").mockImplementation(async (input) => {
+          await input.progress("1.3.0", 50);
+          return "opened";
+        });
+        try {
+          yield* updates.configure;
+          assert.isFalse(yield* Ref.get(desktop.canInstallUpdates));
+          const result = yield* updates.check("menu");
+          assert.equal(check.mock.calls[0]?.[0].repository, "example/desktop");
+          assert.isTrue(check.mock.calls[0]?.[0].manual);
+          assert.isTrue(harness.sentStates.some((s) => s.downloadPercent === 50));
+          assert.equal(result.state.status, "idle");
+          assert.isNull(result.state.downloadedVersion);
+          assert.equal(harness.checkCount(), 0);
+          assert.equal(harness.quitAndInstalls(), 0);
+        } finally {
+          check.mockRestore();
+        }
+      }),
+    ).pipe(Effect.provide(harness.layer));
+  });
+
   it.effect("updates Linux .deb installs and leaves other non-AppImage installs off", () =>
     Effect.gen(function* () {
       const linuxState = (packageType: string | undefined) =>

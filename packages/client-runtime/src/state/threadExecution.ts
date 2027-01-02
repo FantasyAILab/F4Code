@@ -1,3 +1,4 @@
+import { compareSemverVersions, parseSemver } from "@f4code/shared/semver";
 import {
   latestExecutedRun,
   latestRootProviderFailure,
@@ -884,6 +885,48 @@ function formatGoalTokens(tokens: number): string {
   const thousands = Math.round(tokens / 1_000);
   if (thousands < 1_000) return `${thousands}k`;
   return `${(tokens / 1_000_000).toFixed(1).replace(/\.0$/, "")}m`;
+}
+
+export type ComposerCommandMode = "goal" | "plan";
+
+export function composerCommandModes(
+  provider: Pick<ServerProvider, "driver" | "version" | "slashCommands"> | null,
+): ComposerCommandMode[] {
+  if (!provider) return [];
+  const { driver, version, slashCommands = [] } = provider;
+  const modes: ComposerCommandMode[] = [];
+  if (
+    driver === "codex" ||
+    driver === "claudeAgent" ||
+    (driver === "opencode" &&
+      version &&
+      parseSemver(version) &&
+      compareSemverVersions(version, "2.2.5") >= 0) ||
+    (driver === "antigravity" && slashCommands.some((command) => command.name === "goal"))
+  ) {
+    modes.push("goal");
+  }
+  if (slashCommands.some((command) => command.name === "plan")) modes.push("plan");
+  return modes;
+}
+
+export function composerCommandMode(prompt: string): ComposerCommandMode | null {
+  if (/^\/goal(?:\s|$)/u.test(prompt)) return "goal";
+  if (/^\/plan(?:\s|$)/u.test(prompt)) return "plan";
+  return null;
+}
+
+export function toggleComposerCommandMode(prompt: string, mode: ComposerCommandMode) {
+  const current = composerCommandMode(prompt);
+  const text = current === null ? prompt : prompt.slice(current.length + 1).replace(/^ /u, "");
+  return current === mode ? text : `/${mode} ${text}`;
+}
+
+export function goalControls(driver: ProviderDriverKind | undefined) {
+  return {
+    canPause: driver === "codex" || driver === "opencode",
+    canClear: driver === "codex" || driver === "opencode" || driver === "claudeAgent",
+  };
 }
 
 export function presentProviderGoal(

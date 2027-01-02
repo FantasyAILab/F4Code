@@ -1,3 +1,8 @@
+import {
+  composerCommandMode,
+  composerCommandModes,
+  toggleComposerCommandMode,
+} from "@f4code/client-runtime/state/thread-execution";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ComposerTextPaste } from "../../native/F4ComposerEditor.types";
@@ -402,6 +407,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       currentModelSelection.instanceId,
       props.serverConfig?.providers ?? [],
       props.serverConfig?.usageLimitSources ?? [],
+      // oxlint-disable-next-line react/purity -- Usage limits are read on command selection or send, never during render.
       Date.now(),
       currentModelSelection.model,
     );
@@ -496,9 +502,21 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     messages,
   );
   const contextImports = useAtomValue(composerContextImportsAtom);
+  const commandMode = composerCommandMode(draftMessage);
+  const commandModes = composerCommandModes(selectedProviderStatus);
+  const showCommandModes =
+    !props.redirectsApproval &&
+    queuedEdit === null &&
+    (commandMode !== null || !draftMessage.trimStart().startsWith("/"));
   const sendBlockedReason =
     (queuedEdit?.saving === true ? gt("Saving…") : null) ??
     props.sendBlockedReason ??
+    (showCommandModes &&
+    commandMode === "goal" &&
+    commandModes.includes("goal") &&
+    draftAttachments.length > 0
+      ? gt("Remove attachments to use this mode.")
+      : null) ??
     (pendingPastedTextAttachmentCount > 0 ? gt("Attaching pasted text") : null) ??
     attachmentBlockReason;
   const canSend =
@@ -1043,6 +1061,29 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   entering={compactEditor.toolbarControlsEntering}
                 >
                   {compactControl}
+                  {showCommandModes &&
+                    commandModes.map((mode) => (
+                      <ComposerInlineControl
+                        key={mode}
+                        size={usesLargeControls ? "large" : "regular"}
+                        icon={mode === "goal" ? "target" : "list.number"}
+                        label={mode === "goal" ? gt("Goal mode") : gt("Plan mode")}
+                        iconOnly={!compactEditor.isExpanded}
+                        selected={commandMode === mode}
+                        showChevron={false}
+                        disabled={
+                          !props.canOperateThread ||
+                          isSubmissionLocked ||
+                          (commandMode !== mode && draftAttachments.length > 0)
+                        }
+                        onPress={() => {
+                          const next = toggleComposerCommandMode(draftMessage, mode);
+                          onChangeDraftMessage(next);
+                          composerMenu.onSelectionChange({ start: next.length, end: next.length });
+                          inputRef.current?.focus();
+                        }}
+                      />
+                    ))}
                   {modelControl}
                 </Animated.View>
                 <ComposerDictationStartAction

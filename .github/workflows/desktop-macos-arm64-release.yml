@@ -83,11 +83,12 @@ jobs:
           dmg="$RUNNER_TEMP/f4code-release/F4-Code-${RELEASE_VERSION}-arm64.dmg"
           notes="$RUNNER_TEMP/f4code-release/notes.md"
           cat > "$notes" <<EOF
-          Download F4-Code-${RELEASE_VERSION}-arm64.dmg for Apple silicon Macs. This DMG is unsigned, so macOS may require approval in System Settings under Privacy & Security. Automatic update checks are not connected yet.
+          Download F4-Code-${RELEASE_VERSION}-arm64.dmg for Apple silicon Macs. This DMG is unsigned, so macOS may require approval in System Settings under Privacy & Security. This build checks GitHub Releases for updates. After downloading, quit F4Code and drag the new app into Applications.
           EOF
           gh release create "$tag" "$dmg" \
             --repo "$GITHUB_REPOSITORY" \
             --title "F4Code $tag" \
             --target "$GITHUB_SHA" \
             --latest \
+            --generate-notes \
             --notes-file "$notes"

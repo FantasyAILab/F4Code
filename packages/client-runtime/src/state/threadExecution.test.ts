@@ -36,6 +36,9 @@ import {
   isBackgroundWorkStopPending,
   presentPendingBackgroundWork,
   presentProviderGoal,
+  goalControls,
+  composerCommandModes,
+  toggleComposerCommandMode,
   presentRunStop,
   readSelectedEffortValue,
   threadRuntimeHasInterruptibleRun,
@@ -921,6 +924,41 @@ describe("isBackgroundWorkStopPending", () => {
   it("only applies to the thread that sent the Stop", () => {
     expect(isBackgroundWorkStopPending(null, "env:thread", tasks, false)).toBe(false);
     expect(isBackgroundWorkStopPending(sent, "env:other", tasks, false)).toBe(false);
+  });
+});
+
+describe("composer goal controls", () => {
+  it("offers native goals only for compatible providers and commands", () => {
+    const modes = (name: string, version: string | null = null, commands: string[] = []) =>
+      composerCommandModes({
+        driver: ProviderDriverKind.make(name),
+        version,
+        slashCommands: commands.map((name) => ({ name })),
+      });
+    expect(modes("codex")).toEqual(["goal"]);
+    expect(modes("claudeAgent", null, ["plan"])).toEqual(["goal", "plan"]);
+    expect(modes("opencode", "2.2.4")).toEqual([]);
+    expect(modes("opencode", "2.2.5")).toEqual(["goal"]);
+    expect(modes("antigravity")).toEqual([]);
+    expect(modes("antigravity", null, ["goal"])).toEqual(["goal"]);
+    expect(modes("pi")).toEqual([]);
+    expect(goalControls(ProviderDriverKind.make("claudeAgent"))).toEqual({
+      canClear: true,
+      canPause: false,
+    });
+    expect(goalControls(ProviderDriverKind.make("antigravity"))).toEqual({
+      canClear: false,
+      canPause: false,
+    });
+  });
+
+  it("switches modes without nesting slash commands or rewriting the objective", () => {
+    const text = "  First line\nSecond line";
+    const goal = toggleComposerCommandMode(text, "goal");
+    expect(goal).toBe("/goal " + text);
+    expect(toggleComposerCommandMode(goal, "plan")).toBe("/plan " + text);
+    expect(toggleComposerCommandMode(goal, "goal")).toBe(text);
+    expect(toggleComposerCommandMode("", "goal")).toBe("/goal ");
   });
 });
 

@@ -55,7 +55,6 @@ vi.mock(import("./AcpRegistrySearchStep"), async (original) => ({
   AcpRegistrySearchStep: ((props: {
     onPrepared: (agent: AcpRegistrySearchAgent) => void;
     onManualConfiguration: () => void;
-    onLocalConfiguration: () => void;
   }) => (
     <div>
       <button type="button" onClick={() => props.onPrepared(preparedAgent)}>
@@ -63,9 +62,6 @@ vi.mock(import("./AcpRegistrySearchStep"), async (original) => ({
       </button>
       <button type="button" onClick={props.onManualConfiguration}>
         Enter registry agent
-      </button>
-      <button type="button" onClick={props.onLocalConfiguration}>
-        Use local command
       </button>
     </div>
   )) as never,
@@ -129,7 +125,6 @@ async function type(selector: string, value: string) {
 }
 const signInStep = () => document.querySelector('[aria-label="Sign-in step"]');
 
-// Local-first providers lead the list, so Codex is no longer preselected.
 const chooseCodex = () => act(async () => radio("Codex")!.click());
 
 async function prepareCodexInstance() {
@@ -249,11 +244,39 @@ describe("AddProviderInstanceDialog environment routing", () => {
     expect(actions.onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("switches local presets without retaining the previous command or identity", async () => {
+    setup();
+    await using _screen = await render(dialog());
+    expect(
+      [...document.querySelectorAll('[role="radio"]')]
+        .slice(0, 6)
+        .map((item) => item.textContent?.trim()),
+    ).toEqual(["Codex", "Pi", "Claude", "Antigravity", "Cursor", "DeepSeek Harness"]);
+    expect(radio("Codex")?.getAttribute("aria-checked")).toBe("true");
+    await act(async () => radio("DeepSeek Harness")!.click());
+    expect(input("#add-provider-acpRegistry-manual-commandPath").value).toBe("dsh");
+    expect(input('input[aria-label="Argument 1"]').value).toBe("--profile");
+    expect(input('input[aria-label="Argument 2"]').value).toBe("acp");
+    await click("Search registry");
+    await click("WorkBuddy Code");
+    await type("#add-provider-acpRegistry-manual-commandPath", "/opt/bin/codebuddy");
+    await click("Next");
+    await click("Add instance");
+    expect(settingsHooks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        instance: expect.objectContaining({
+          displayName: "WorkBuddy Code",
+          config: { source: "local", commandPath: "/opt/bin/codebuddy", commandArgs: ["--acp"] },
+        }),
+      }),
+    );
+  });
+
   it("creates a local command in the selected environment without a sign-in step", async () => {
     setup();
     await using _screen = await render(dialog());
     await click("Show more");
-    await click("Use local command");
+    await click("Local ACP command");
     await click("Next");
     expect(document.body.textContent).toContain("Executable is required.");
     expect(settingsHooks.mutate).not.toHaveBeenCalled();

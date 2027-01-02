@@ -1,6 +1,6 @@
 <h1 align="center">
   <a href="./docs/user/install.md">
-    <img src="./pics/features/f4code.webp" width="100%" alt="Install F4Code — Freedom 4 Code" />
+    <img src="./pics/features/f4code.webp" width="100%" alt="Install F4Code — the panda pilot flies into the sunset" />
   </a>
 </h1>
 
@@ -20,7 +20,8 @@ Bring your existing subscription or run a model on your own machine.
 
 A Node.js server connects desktop, web and mobile to the same threads over WebSocket. It runs
 the agents you already have installed, including Codex, Claude Code, Cursor, Grok, OpenCode,
-Antigravity, Kiro, Pi, Muse Code and fx.
+Antigravity, Kiro, Pi, Muse Code and fx. To connect **DeepSeek Harness** or **WorkBuddy Code**,
+use the [local ACP presets](./docs/user/providers-acp.md#add-a-local-command).
 
 ## Switch agents and choose your editor
 
@@ -38,6 +39,10 @@ such as Cursor, VS Code or Zed.
 
 - **Your subscriptions.** F4Code does not resell tokens. It drives the agents you are already signed
   in to.
+- **[Goal mode](./docs/user/composer.md#goals).** Select the target beside the composer and describe
+  the outcome. Codex, Claude Code and supported OpenCode versions can keep working across turns.
+- **Usage at a glance.** On desktop and web, each sidebar ring shows the lowest remaining quota
+  reported by a provider. Hover or click to see all limits and their reset times.
 - **Local models first.** Find a server on your machine, link an agent to it, and its model becomes
   the default. See [below](#local-models-come-first).
 - **Desktop, web, and phone.** One server, and every client shows the same threads. There are iOS
@@ -161,8 +166,11 @@ vp i
 vp run dist:desktop:linux   # artifacts land in release/
 ```
 
-The macOS arm64 release is currently distributed manually from GitHub Releases. The update check is
-not wired to a real server, so download a newer release when you want to update.
+Unsigned stable builds for Apple silicon check GitHub Releases after launch and every four hours.
+Review the release notes, download the update, choose Later, or skip that version. A manual check
+still shows skipped versions. F4Code verifies and opens the DMG. Let running tasks finish, quit
+F4Code, then drag the new app into Applications to replace the old one. If you’re running v0.1.14
+or earlier, install a newer build manually from GitHub Releases first.
 
 ## Documentation
 
