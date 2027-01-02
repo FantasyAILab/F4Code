@@ -1,8 +1,12 @@
 # Updating F4code
 
-For the standalone Apple silicon DMG, download the new build from
-[F4Code releases](https://github.com/melonlee/f4code/releases). Automatic updates
-require a published update feed. A release with only a DMG cannot update a CLI
+On Apple silicon Macs, F4Code v0.1.15 and later checks
+[GitHub Releases](https://github.com/FantasyAILab/F4Code/releases/latest) at startup and every
+four hours. You can download the update, defer it or skip that version. Manual checks still show
+skipped versions. If you use v0.1.14 or earlier, download the latest DMG manually first.
+
+F4Code verifies the download and opens the DMG. Let running tasks finish, quit F4Code and drag
+the new app into Applications to replace the old one. A DMG alone cannot update a standalone CLI
 server. For source builds, [rebuild from the desired tag](./install.md#build-from-source).
 
 The app you use and the server running your agents can be on different machines.
